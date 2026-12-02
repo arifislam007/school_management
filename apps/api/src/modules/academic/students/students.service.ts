@@ -16,6 +16,7 @@ import { AuditService } from '../../../common/audit/audit.service';
 import { RequestContext } from '../../../common/context/request-context';
 import { paginated } from '../../../common/pagination';
 import { PrismaService } from '../../../common/prisma/prisma.service';
+import { sniffImage } from '../../../common/storage/image-type';
 import { StorageService } from '../../../common/storage/storage.service';
 import { buildAutoCode, checkStudentRows, flattenRowErrors, type RowErrors, type RowKeys } from './student-rows';
 
@@ -477,7 +478,8 @@ export class StudentsService {
 
   async setPhoto(id: string, file: Express.Multer.File | undefined) {
     if (!file) throw new BadRequestException('Choose an image file');
-    const ext = PHOTO_TYPES[file.mimetype];
+    // Trust the file's content, not the name or type the browser reports.
+    const ext = PHOTO_TYPES[file.mimetype] && sniffImage(file.buffer);
     if (!ext) throw new BadRequestException('Photo must be JPG, PNG or WEBP');
     if (file.size > PHOTO_MAX_BYTES) throw new BadRequestException('Photo must be 1 MB or smaller');
     const student = await this.prisma.db.student.findFirst({ where: { id } });

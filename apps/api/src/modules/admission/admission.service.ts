@@ -20,6 +20,7 @@ import { RequestContext } from '../../common/context/request-context';
 import { dateKey, dateOnly, dhakaDateString } from '../../common/dates';
 import { paginated } from '../../common/pagination';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { sniffImage } from '../../common/storage/image-type';
 import { StorageService } from '../../common/storage/storage.service';
 import { StudentsService } from '../academic/students/students.service';
 import { createPaymentGateway } from './payment-gateways';
@@ -36,13 +37,6 @@ export interface ApplicationListQuery extends z.output<typeof paginationSchema> 
 
 const sha256 = (v: string) => createHash('sha256').update(v).digest('hex');
 
-/** Recognises an image from its first bytes, so a renamed file is refused. */
-function sniffImage(buf: Buffer): 'jpg' | 'png' | 'webp' | null {
-  if (buf.length > 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg';
-  if (buf.length > 8 && buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return 'png';
-  if (buf.length > 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp';
-  return null;
-}
 
 @Injectable()
 export class AdmissionService {
