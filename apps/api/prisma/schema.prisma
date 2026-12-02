@@ -1,0 +1,1363 @@
+// Single database for the whole school system.
+// Conventions (apply to every model added in later phases):
+//   - id: uuid, legacyId: nullable + indexed (for data migration upserts)
+//   - instituteId: every row belongs to one institute; scoping is applied automatically
+//     by the tenant extension in src/common/prisma/tenant.extension.ts
+//   - createdAt / updatedAt / deletedAt (soft delete)
+//   - DB column names are snake_case via @map, table names via @@map
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserType {
+  ADMIN
+  TEACHER
+  STAFF
+}
+
+enum AuditAction {
+  CREATE
+  UPDATE
+  DELETE
+  LOGIN
+  LOGIN_FAILED
+  LOGOUT
+}
+
+/// The school. `instituteId` equals its own `id`, so it follows the same scoping rule.
+model Institute {
+  id            String    @id @default(uuid()) @db.Uuid
+  legacyId      String?   @map("legacy_id")
+  instituteId   String    @unique @map("institute_id") @db.Uuid
+  name          String
+  nameBn        String?   @map("name_bn")
+  eiin          String?
+  instituteCode String?   @map("institute_code")
+  address       String?
+  phone         String?
+  email         String?
+  website       String?
+  logoKey       String?   @map("logo_key")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  @@index([legacyId])
+  @@map("institutes")
+}
+
+model User {
+  id                 String    @id @default(uuid()) @db.Uuid
+  legacyId           String?   @map("legacy_id")
+  instituteId        String    @map("institute_id") @db.Uuid
+  /// Globally unique so users can log in without choosing a school.
+  username           String    @unique
+  email              String?
+  mobile             String?
+  fullName           String    @map("full_name")
+  designation        String?
+  userType           UserType  @default(STAFF) @map("user_type")
+  passwordHash       String    @map("password_hash")
+  isActive           Boolean   @default(true) @map("is_active")
+  mustChangePassword Boolean   @default(false) @map("must_change_password")
+  lastLoginAt        DateTime? @map("last_login_at")
+  createdAt          DateTime  @default(now()) @map("created_at")
+  updatedAt          DateTime  @updatedAt @map("updated_at")
+  deletedAt          DateTime? @map("deleted_at")
+
+  roles          UserRole[]
+  refreshTokens  RefreshToken[]
+  passwordResets PasswordResetToken[]
+  assignments    TeacherAssignment[]
+
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@index([legacyId])
+  @@map("users")
+}
+
+model Role {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  description String?
+  /// System roles (SuperAdmin, Admin, ...) cannot be renamed or deleted.
+  isSystem    Boolean   @default(false) @map("is_system")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  permissions RolePermission[]
+  users       UserRole[]
+
+  @@unique([instituteId, name])
+  @@index([instituteId])
+  @@index([legacyId])
+  @@map("roles")
+}
+
+/// Permission keys come from the catalog in @school/shared (e.g. "students:create").
+model RolePermission {
+  id          String   @id @default(uuid()) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  roleId      String   @map("role_id") @db.Uuid
+  permission  String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([roleId, permission])
+  @@index([instituteId])
+  @@map("role_permissions")
+}
+
+model UserRole {
+  id          String   @id @default(uuid()) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  userId      String   @map("user_id") @db.Uuid
+  roleId      String   @map("role_id") @db.Uuid
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, roleId])
+  @@index([instituteId])
+  @@map("user_roles")
+}
+
+/// Refresh tokens are stored as SHA-256 hashes and rotated on every use.
+/// Reusing an already-rotated token revokes the whole family (token theft detection).
+model RefreshToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  familyId    String    @map("family_id") @db.Uuid
+  expiresAt   DateTime  @map("expires_at")
+  revokedAt   DateTime? @map("revoked_at")
+  replacedBy  String?   @map("replaced_by") @db.Uuid
+  userAgent   String?   @map("user_agent")
+  ip          String?
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([familyId])
+  @@map("refresh_tokens")
+}
+
+model PasswordResetToken {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  userId      String    @map("user_id") @db.Uuid
+  tokenHash   String    @unique @map("token_hash")
+  expiresAt   DateTime  @map("expires_at")
+  usedAt      DateTime? @map("used_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("password_reset_tokens")
+}
+
+model AuditLog {
+  id          String      @id @default(uuid()) @db.Uuid
+  instituteId String      @map("institute_id") @db.Uuid
+  actorId     String?     @map("actor_id") @db.Uuid
+  actorName   String?     @map("actor_name")
+  module      String
+  entity      String
+  entityId    String?     @map("entity_id")
+  action      AuditAction
+  before      Json?
+  after       Json?
+  ip          String?
+  createdAt   DateTime    @default(now()) @map("created_at")
+
+  @@index([instituteId, createdAt])
+  @@index([entity, entityId])
+  @@map("audit_logs")
+}
+
+// ======================================================================
+// Academic (Phase 2)
+// ======================================================================
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum Religion {
+  ISLAM
+  HINDUISM
+  BUDDHISM
+  CHRISTIANITY
+  OTHER
+}
+
+enum SubjectType {
+  COMPULSORY
+  ELECTIVE
+  OPTIONAL
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  PROMOTED
+  LEFT
+}
+
+model AcademicYear {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  serial      Int       @default(0)
+  startDate   DateTime? @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  isActive    Boolean   @default(true) @map("is_active")
+  /// Exactly one year per institute is current; it is the default everywhere.
+  isCurrent   Boolean   @default(false) @map("is_current")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  enrollments StudentEnrollment[]
+  assignments TeacherAssignment[]
+
+  @@unique([instituteId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("academic_years")
+}
+
+model ClassLevel {
+  id           String    @id @default(uuid()) @db.Uuid
+  legacyId     String?   @map("legacy_id")
+  instituteId  String    @map("institute_id") @db.Uuid
+  name         String
+  nameBn       String?   @map("name_bn")
+  /// Numeric level (1-12), used for ordering and student ID generation.
+  numericValue Int       @map("numeric_value")
+  serial       Int       @default(0)
+  /// Classes where students are split into Science/Business/Humanities groups.
+  hasGroups    Boolean   @default(false) @map("has_groups")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  sections    Section[]
+  subjects    Subject[]
+  enrollments StudentEnrollment[]
+
+  @@unique([instituteId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("classes")
+}
+
+model Shift {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  nameBn      String?   @map("name_bn")
+  serial      Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  sections    Section[]
+  enrollments StudentEnrollment[]
+
+  @@unique([instituteId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("shifts")
+}
+
+/// A section is a class + shift + name, e.g. "Class 6 / Morning / A".
+model Section {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  shiftId     String    @map("shift_id") @db.Uuid
+  name        String
+  capacity    Int?
+  serial      Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  class       ClassLevel          @relation(fields: [classId], references: [id])
+  shift       Shift               @relation(fields: [shiftId], references: [id])
+  enrollments StudentEnrollment[]
+  assignments TeacherAssignment[]
+
+  @@unique([instituteId, classId, shiftId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("sections")
+}
+
+model StudyGroup {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  nameBn      String?   @map("name_bn")
+  serial      Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  subjects    Subject[]
+  enrollments StudentEnrollment[]
+
+  @@unique([instituteId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("study_groups")
+}
+
+model StudentCategory {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  nameBn      String?   @map("name_bn")
+  serial      Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  enrollments StudentEnrollment[]
+
+  @@unique([instituteId, name])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId])
+  @@map("student_categories")
+}
+
+/// Subject taught in a class; groupId null means it is for all groups of the class.
+model Subject {
+  id          String      @id @default(uuid()) @db.Uuid
+  legacyId    String?     @map("legacy_id")
+  instituteId String      @map("institute_id") @db.Uuid
+  classId     String      @map("class_id") @db.Uuid
+  groupId     String?     @map("group_id") @db.Uuid
+  code        String
+  name        String
+  nameBn      String?     @map("name_bn")
+  type        SubjectType @default(COMPULSORY)
+  /// Can be taken as the optional 4th subject (Bangladesh GPA rule).
+  canBeFourth Boolean     @default(false) @map("can_be_fourth")
+  serial      Int         @default(0)
+  createdAt   DateTime    @default(now()) @map("created_at")
+  updatedAt   DateTime    @updatedAt @map("updated_at")
+  deletedAt   DateTime?   @map("deleted_at")
+
+  class       ClassLevel          @relation(fields: [classId], references: [id])
+  group       StudyGroup?         @relation(fields: [groupId], references: [id])
+  assignments TeacherAssignment[]
+
+  @@unique([instituteId, legacyId])
+  @@index([instituteId, classId])
+  @@map("subjects")
+}
+
+/// Teacher to section (class teacher) or teacher to subject + section (subject teacher), per year.
+model TeacherAssignment {
+  id             String    @id @default(uuid()) @db.Uuid
+  legacyId       String?   @map("legacy_id")
+  instituteId    String    @map("institute_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  teacherId      String    @map("teacher_id") @db.Uuid
+  sectionId      String    @map("section_id") @db.Uuid
+  /// Null for a class-teacher assignment.
+  subjectId      String?   @map("subject_id") @db.Uuid
+  isClassTeacher Boolean   @default(false) @map("is_class_teacher")
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  academicYear AcademicYear @relation(fields: [academicYearId], references: [id])
+  teacher      User         @relation(fields: [teacherId], references: [id])
+  section      Section      @relation(fields: [sectionId], references: [id])
+  subject      Subject?     @relation(fields: [subjectId], references: [id])
+
+  @@unique([instituteId, legacyId])
+  @@index([instituteId, academicYearId])
+  @@index([teacherId])
+  @@map("teacher_assignments")
+}
+
+model Student {
+  id               String    @id @default(uuid()) @db.Uuid
+  legacyId         String?   @map("legacy_id")
+  instituteId      String    @map("institute_id") @db.Uuid
+  /// The student ID shown on cards and reports (auto-generated or custom).
+  studentCode      String    @map("student_code")
+  name             String
+  nameBn           String?   @map("name_bn")
+  gender           Gender
+  religion         Religion
+  dateOfBirth      DateTime? @map("date_of_birth") @db.Date
+  bloodGroup       String?   @map("blood_group")
+  birthRegNo       String?   @map("birth_reg_no")
+  mobile           String?
+  email            String?
+  fatherName       String?   @map("father_name")
+  motherName       String?   @map("mother_name")
+  guardianName     String?   @map("guardian_name")
+  guardianRelation String?   @map("guardian_relation")
+  guardianMobile   String?   @map("guardian_mobile")
+  photoKey         String?   @map("photo_key")
+  /// { village, postOffice, upazila, district }
+  presentAddress   Json?     @map("present_address")
+  permanentAddress Json?     @map("permanent_address")
+  isActive         Boolean   @default(true) @map("is_active")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
+
+  enrollments StudentEnrollment[]
+
+  @@unique([instituteId, studentCode])
+  @@unique([instituteId, legacyId])
+  @@index([instituteId, name])
+  @@index([mobile])
+  @@map("students")
+}
+
+/// A student placement for one academic year. Promotion adds a new row, keeping history.
+model StudentEnrollment {
+  id             String           @id @default(uuid()) @db.Uuid
+  legacyId       String?          @map("legacy_id")
+  instituteId    String           @map("institute_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  classId        String           @map("class_id") @db.Uuid
+  shiftId        String           @map("shift_id") @db.Uuid
+  sectionId      String           @map("section_id") @db.Uuid
+  groupId        String?          @map("group_id") @db.Uuid
+  categoryId     String?          @map("category_id") @db.Uuid
+  roll           Int
+  registrationNo String?          @map("registration_no")
+  status         EnrollmentStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  deletedAt      DateTime?        @map("deleted_at")
+
+  student      Student          @relation(fields: [studentId], references: [id])
+  academicYear AcademicYear     @relation(fields: [academicYearId], references: [id])
+  class        ClassLevel       @relation(fields: [classId], references: [id])
+  shift        Shift            @relation(fields: [shiftId], references: [id])
+  section      Section          @relation(fields: [sectionId], references: [id])
+  group        StudyGroup?      @relation(fields: [groupId], references: [id])
+  category     StudentCategory? @relation(fields: [categoryId], references: [id])
+
+  @@unique([instituteId, legacyId])
+  @@index([instituteId, academicYearId, sectionId, roll])
+  @@index([studentId])
+  @@map("student_enrollments")
+}
+
+/// Counter for auto-generated student IDs, one row per institute + prefix.
+model IdSequence {
+  id          String   @id @default(uuid()) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  prefix      String
+  lastValue   Int      @default(0) @map("last_value")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([instituteId, prefix])
+  @@map("id_sequences")
+}
+
+// ======================================================================
+// Background jobs, data migration, promotion (Phase 3)
+// ======================================================================
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  SUCCEEDED
+  FAILED
+}
+
+/// A background task (Excel export, PDF, migration commit, SMS batch). Rows are claimed with
+/// SELECT ... FOR UPDATE SKIP LOCKED, so several API instances can share the queue safely.
+model Job {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  type        String
+  status      JobStatus @default(QUEUED)
+  payload     Json      @default("{}")
+  result      Json?
+  error       String?
+  progress    Int       @default(0)
+  attempts    Int       @default(0)
+  maxAttempts Int       @default(1) @map("max_attempts")
+  runAt       DateTime  @default(now()) @map("run_at")
+  startedAt   DateTime? @map("started_at")
+  finishedAt  DateTime? @map("finished_at")
+  /// Output file (in storage) for downloadable jobs.
+  fileKey     String?   @map("file_key")
+  fileName    String?   @map("file_name")
+  title       String?
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+
+  @@index([status, runAt])
+  @@index([instituteId, createdBy, createdAt])
+  @@map("jobs")
+}
+
+enum MigrationStatus {
+  UPLOADED
+  VALIDATED
+  COMMITTING
+  COMMITTED
+  FAILED
+}
+
+/// One legacy-data import attempt for one entity (wizard: upload, map, validate, commit, report).
+model MigrationRun {
+  id           String          @id @default(uuid()) @db.Uuid
+  instituteId  String          @map("institute_id") @db.Uuid
+  entity       String
+  status       MigrationStatus @default(UPLOADED)
+  fileKey      String          @map("file_key")
+  fileName     String          @map("file_name")
+  headers      Json            @default("[]")
+  mapping      Json?
+  totalRows    Int             @default(0) @map("total_rows")
+  validRows    Int             @default(0) @map("valid_rows")
+  errorRows    Int             @default(0) @map("error_rows")
+  createdCount Int             @default(0) @map("created_count")
+  updatedCount Int             @default(0) @map("updated_count")
+  /// First validation/commit errors, for display: [{ row, field, message }]
+  errors       Json?
+  jobId        String?         @map("job_id") @db.Uuid
+  reportKey    String?         @map("report_key")
+  createdBy    String?         @map("created_by") @db.Uuid
+  createdAt    DateTime        @default(now()) @map("created_at")
+  updatedAt    DateTime        @updatedAt @map("updated_at")
+  deletedAt    DateTime?       @map("deleted_at")
+
+  @@index([instituteId, entity, createdAt])
+  @@map("migration_runs")
+}
+
+// ======================================================================
+// Attendance (Phase 4). Rows reference students/sections by id only.
+// ======================================================================
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+  LEAVE
+}
+
+enum AttendanceSource {
+  MANUAL
+  DEVICE
+}
+
+/// Optional class periods, for period-wise attendance.
+model AttendancePeriod {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  serial      Int       @default(0)
+  startTime   String?   @map("start_time")
+  endTime     String?   @map("end_time")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, name])
+  @@map("attendance_periods")
+}
+
+/// School times per shift; device punches after lateAfter count as LATE.
+model AttendanceTimeConfig {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  shiftId     String    @map("shift_id") @db.Uuid
+  inTime      String    @map("in_time")
+  lateAfter   String    @map("late_after")
+  outTime     String    @map("out_time")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, shiftId])
+  @@map("attendance_time_configs")
+}
+
+model Holiday {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  title       String
+  fromDate    DateTime  @map("from_date") @db.Date
+  toDate      DateTime  @map("to_date") @db.Date
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([instituteId, fromDate])
+  @@map("holidays")
+}
+
+/// A biometric/RFID machine. It authenticates with an API key (only the hash is stored).
+model AttendanceDevice {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  deviceCode  String    @map("device_code")
+  apiKeyHash  String    @unique @map("api_key_hash")
+  apiKeyHint  String    @map("api_key_hint")
+  isActive    Boolean   @default(true) @map("is_active")
+  lastSeenAt  DateTime? @map("last_seen_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, deviceCode])
+  @@map("attendance_devices")
+}
+
+/// Card number / fingerprint id on a device mapped to a student.
+model DeviceMapping {
+  id           String    @id @default(uuid()) @db.Uuid
+  instituteId  String    @map("institute_id") @db.Uuid
+  deviceUserId String    @map("device_user_id")
+  studentId    String    @map("student_id") @db.Uuid
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  deletedAt    DateTime? @map("deleted_at")
+
+  @@unique([instituteId, deviceUserId])
+  @@index([studentId])
+  @@map("device_mappings")
+}
+
+/// Raw punches as received from devices, kept for auditing and re-processing.
+model DevicePunch {
+  id           String   @id @default(uuid()) @db.Uuid
+  instituteId  String   @map("institute_id") @db.Uuid
+  deviceId     String   @map("device_id") @db.Uuid
+  deviceUserId String   @map("device_user_id")
+  punchedAt    DateTime @map("punched_at")
+  studentId    String?  @map("student_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@unique([deviceId, deviceUserId, punchedAt])
+  @@index([instituteId, punchedAt])
+  @@map("device_punches")
+}
+
+model AttendanceRecord {
+  id             String           @id @default(uuid()) @db.Uuid
+  legacyId       String?          @map("legacy_id")
+  instituteId    String           @map("institute_id") @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  sectionId      String           @map("section_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  date           DateTime         @db.Date
+  /// Empty string for daily attendance, otherwise the period id.
+  periodKey      String           @default("") @map("period_key")
+  status         AttendanceStatus
+  source         AttendanceSource @default(MANUAL)
+  inAt           DateTime?        @map("in_at")
+  outAt          DateTime?        @map("out_at")
+  note           String?
+  takenBy        String?          @map("taken_by") @db.Uuid
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+  deletedAt      DateTime?        @map("deleted_at")
+
+  @@unique([instituteId, studentId, date, periodKey])
+  @@index([instituteId, sectionId, date])
+  @@index([instituteId, date, status])
+  @@map("attendance_records")
+}
+
+/// Approved leave; attendance taken on these days defaults to LEAVE.
+model LeaveRecord {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  studentId   String    @map("student_id") @db.Uuid
+  fromDate    DateTime  @map("from_date") @db.Date
+  toDate      DateTime  @map("to_date") @db.Date
+  reason      String?
+  createdBy   String?   @map("created_by") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([instituteId, studentId, fromDate])
+  @@map("leave_records")
+}
+
+/// Small key/value settings per institute (seed bookkeeping, SMS event switches, ...).
+model Setting {
+  id          String   @id @default(uuid()) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  key         String
+  value       Json
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@unique([instituteId, key])
+  @@map("settings")
+}
+
+// ======================================================================
+// Routines, notices, SMS (Phase 5)
+// ======================================================================
+
+enum WeekDay {
+  SAT
+  SUN
+  MON
+  TUE
+  WED
+  THU
+  FRI
+}
+
+/// A teaching period in the class routine (per shift, or all shifts when shiftId is null).
+model RoutinePeriod {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  shiftId     String?   @map("shift_id") @db.Uuid
+  name        String
+  serial      Int       @default(0)
+  startTime   String    @map("start_time")
+  endTime     String    @map("end_time")
+  isBreak     Boolean   @default(false) @map("is_break")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@index([instituteId, shiftId])
+  @@map("routine_periods")
+}
+
+model RoutineSlot {
+  id             String    @id @default(uuid()) @db.Uuid
+  legacyId       String?   @map("legacy_id")
+  instituteId    String    @map("institute_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  sectionId      String    @map("section_id") @db.Uuid
+  day            WeekDay
+  periodId       String    @map("period_id") @db.Uuid
+  subjectId      String?   @map("subject_id") @db.Uuid
+  teacherId      String?   @map("teacher_id") @db.Uuid
+  room           String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  @@unique([instituteId, academicYearId, sectionId, day, periodId])
+  @@index([instituteId, academicYearId, teacherId, day, periodId])
+  @@map("routine_slots")
+}
+
+enum NoticeAudience {
+  ALL
+  CLASS
+  STAFF
+}
+
+model Notice {
+  id          String         @id @default(uuid()) @db.Uuid
+  legacyId    String?        @map("legacy_id")
+  instituteId String         @map("institute_id") @db.Uuid
+  title       String
+  heading     String?
+  body        String?
+  serial      Int            @default(0)
+  pdfKey      String?        @map("pdf_key")
+  publishDate DateTime       @map("publish_date") @db.Date
+  audience    NoticeAudience @default(ALL)
+  classIds    Json           @default("[]") @map("class_ids")
+  isPublished Boolean        @default(true) @map("is_published")
+  createdBy   String?        @map("created_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+  deletedAt   DateTime?      @map("deleted_at")
+
+  @@unique([instituteId, legacyId])
+  @@index([instituteId, publishDate])
+  @@map("notices")
+}
+
+enum SmsProvider {
+  MOCK
+  SSL_WIRELESS
+  BULKSMSBD
+}
+
+/// The SMS gateway account. Credentials are stored encrypted (AES-256-GCM).
+model SmsGatewayConfig {
+  id                   String      @id @default(uuid()) @db.Uuid
+  instituteId          String      @unique @map("institute_id") @db.Uuid
+  provider             SmsProvider @default(MOCK)
+  credentialsEncrypted String?     @map("credentials_encrypted")
+  senderId             String?     @map("sender_id")
+  maskingSenderId      String?     @map("masking_sender_id")
+  costGeneral          Decimal     @default(0.35) @map("cost_general") @db.Decimal(8, 4)
+  costMasking          Decimal     @default(0.60) @map("cost_masking") @db.Decimal(8, 4)
+  isActive             Boolean     @default(true) @map("is_active")
+  updatedAt            DateTime    @updatedAt @map("updated_at")
+
+  @@map("sms_gateway_configs")
+}
+
+model SmsTemplate {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  category    String    @default("GENERAL")
+  body        String
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, name])
+  @@map("sms_templates")
+}
+
+enum SmsBalanceType {
+  GENERAL
+  MASKING
+}
+
+/// SMS credit ledger, counted in SMS segments. The balance is the sum of delta.
+model SmsLedger {
+  id          String         @id @default(uuid()) @db.Uuid
+  instituteId String         @map("institute_id") @db.Uuid
+  type        SmsBalanceType
+  delta       Int
+  reason      String
+  refId       String?        @map("ref_id")
+  createdBy   String?        @map("created_by") @db.Uuid
+  createdAt   DateTime       @default(now()) @map("created_at")
+
+  @@index([instituteId, type])
+  @@map("sms_ledger")
+}
+
+enum PurchaseStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model SmsPurchaseRequest {
+  id          String         @id @default(uuid()) @db.Uuid
+  instituteId String         @map("institute_id") @db.Uuid
+  type        SmsBalanceType
+  quantity    Int
+  amount      Decimal?       @db.Decimal(10, 2)
+  note        String?
+  status      PurchaseStatus @default(PENDING)
+  requestedBy String?        @map("requested_by") @db.Uuid
+  decidedBy   String?        @map("decided_by") @db.Uuid
+  decidedAt   DateTime?      @map("decided_at")
+  createdAt   DateTime       @default(now()) @map("created_at")
+  updatedAt   DateTime       @updatedAt @map("updated_at")
+
+  @@index([instituteId, status])
+  @@map("sms_purchase_requests")
+}
+
+enum SmsStatus {
+  QUEUED
+  SENT
+  DELIVERED
+  FAILED
+}
+
+model SmsBatch {
+  id              String   @id @default(uuid()) @db.Uuid
+  instituteId     String   @map("institute_id") @db.Uuid
+  kind            String
+  title           String
+  masking         Boolean  @default(false)
+  totalRecipients Int      @map("total_recipients")
+  totalSegments   Int      @map("total_segments")
+  sentCount       Int      @default(0) @map("sent_count")
+  failedCount     Int      @default(0) @map("failed_count")
+  jobId           String?  @map("job_id") @db.Uuid
+  createdBy       String?  @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@index([instituteId, createdAt])
+  @@map("sms_batches")
+}
+
+model SmsMessage {
+  id                String    @id @default(uuid()) @db.Uuid
+  instituteId       String    @map("institute_id") @db.Uuid
+  batchId           String    @map("batch_id") @db.Uuid
+  recipientType     String    @map("recipient_type")
+  recipientId       String?   @map("recipient_id") @db.Uuid
+  recipientName     String?   @map("recipient_name")
+  mobile            String
+  body              String
+  unicode           Boolean   @default(false)
+  segments          Int
+  status            SmsStatus @default(QUEUED)
+  providerMessageId String?   @map("provider_message_id")
+  attempts          Int       @default(0)
+  error             String?
+  sentAt            DateTime? @map("sent_at")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+
+  @@index([instituteId, batchId, status])
+  @@index([instituteId, createdAt])
+  @@index([instituteId, mobile])
+  @@map("sms_messages")
+}
+
+// ======================================================================
+// Exams and results (Phase 6). Students/sections/subjects referenced by id.
+// ======================================================================
+
+enum ExamKind {
+  TUTORIAL
+  HALF_YEARLY
+  YEARLY
+  GRAND_FINAL
+  OTHER
+}
+
+model Exam {
+  id                String    @id @default(uuid()) @db.Uuid
+  legacyId          String?   @map("legacy_id")
+  instituteId       String    @map("institute_id") @db.Uuid
+  academicYearId    String    @map("academic_year_id") @db.Uuid
+  name              String
+  nameBn            String?   @map("name_bn")
+  kind              ExamKind  @default(OTHER)
+  serial            Int       @default(0)
+  startDate         DateTime? @map("start_date") @db.Date
+  endDate           DateTime? @map("end_date") @db.Date
+  admitInstructions String?   @map("admit_instructions")
+  admitOpen         Boolean   @default(false) @map("admit_open")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime  @updatedAt @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
+
+  @@unique([instituteId, academicYearId, name])
+  @@unique([instituteId, legacyId])
+  @@map("exams")
+}
+
+/// Mark parts such as CQ (written), MCQ and Practical.
+model ShortCode {
+  id          String    @id @default(uuid()) @db.Uuid
+  legacyId    String?   @map("legacy_id")
+  instituteId String    @map("institute_id") @db.Uuid
+  code        String
+  name        String
+  serial      Int       @default(0)
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, code])
+  @@map("short_codes")
+}
+
+model GradeScale {
+  id          String       @id @default(uuid()) @db.Uuid
+  instituteId String       @map("institute_id") @db.Uuid
+  name        String
+  isDefault   Boolean      @default(true) @map("is_default")
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  deletedAt   DateTime?    @map("deleted_at")
+  ranges      GradeRange[]
+
+  @@map("grade_scales")
+}
+
+model GradeRange {
+  id          String     @id @default(uuid()) @db.Uuid
+  instituteId String     @map("institute_id") @db.Uuid
+  scaleId     String     @map("scale_id") @db.Uuid
+  minPercent  Decimal    @map("min_percent") @db.Decimal(5, 2)
+  maxPercent  Decimal    @map("max_percent") @db.Decimal(5, 2)
+  letter      String
+  gp          Decimal    @db.Decimal(3, 2)
+  remark      String?
+  scale       GradeScale @relation(fields: [scaleId], references: [id], onDelete: Cascade)
+
+  @@index([scaleId])
+  @@map("grade_ranges")
+}
+
+/// A subject included in an exam for a class.
+model ExamSubject {
+  id          String       @id @default(uuid()) @db.Uuid
+  legacyId    String?      @map("legacy_id")
+  instituteId String       @map("institute_id") @db.Uuid
+  examId      String       @map("exam_id") @db.Uuid
+  classId     String       @map("class_id") @db.Uuid
+  subjectId   String       @map("subject_id") @db.Uuid
+  serial      Int          @default(0)
+  createdAt   DateTime     @default(now()) @map("created_at")
+  updatedAt   DateTime     @updatedAt @map("updated_at")
+  configs     MarkConfig[]
+
+  @@unique([instituteId, examId, classId, subjectId])
+  @@map("exam_subjects")
+}
+
+/// Full mark, pass mark and how much of it counts (acceptance %) for one part of a subject.
+model MarkConfig {
+  id            String      @id @default(uuid()) @db.Uuid
+  instituteId   String      @map("institute_id") @db.Uuid
+  examSubjectId String      @map("exam_subject_id") @db.Uuid
+  shortCodeId   String      @map("short_code_id") @db.Uuid
+  totalMark     Decimal     @map("total_mark") @db.Decimal(6, 2)
+  passMark      Decimal     @map("pass_mark") @db.Decimal(6, 2)
+  acceptance    Decimal     @default(100) @db.Decimal(5, 2)
+  examSubject   ExamSubject @relation(fields: [examSubjectId], references: [id], onDelete: Cascade)
+
+  @@unique([examSubjectId, shortCodeId])
+  @@map("mark_configs")
+}
+
+/// How much each exam counts towards a Grand Final result.
+model GrandFinalWeight {
+  id           String  @id @default(uuid()) @db.Uuid
+  instituteId  String  @map("institute_id") @db.Uuid
+  grandExamId  String  @map("grand_exam_id") @db.Uuid
+  sourceExamId String  @map("source_exam_id") @db.Uuid
+  percent      Decimal @db.Decimal(5, 2)
+
+  @@unique([grandExamId, sourceExamId])
+  @@map("grand_final_weights")
+}
+
+/// The optional (4th) subject a student takes for a year.
+model FourthSubject {
+  id             String   @id @default(uuid()) @db.Uuid
+  instituteId    String   @map("institute_id") @db.Uuid
+  academicYearId String   @map("academic_year_id") @db.Uuid
+  studentId      String   @map("student_id") @db.Uuid
+  subjectId      String   @map("subject_id") @db.Uuid
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@unique([instituteId, academicYearId, studentId])
+  @@map("fourth_subjects")
+}
+
+model ExamRoutine {
+  id          String   @id @default(uuid()) @db.Uuid
+  instituteId String   @map("institute_id") @db.Uuid
+  examId      String   @map("exam_id") @db.Uuid
+  classId     String   @map("class_id") @db.Uuid
+  subjectId   String   @map("subject_id") @db.Uuid
+  date        DateTime @db.Date
+  startTime   String   @map("start_time")
+  endTime     String   @map("end_time")
+  room        String?
+
+  @@unique([examId, classId, subjectId])
+  @@map("exam_routines")
+}
+
+model ExamPublish {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  examId      String    @map("exam_id") @db.Uuid
+  classId     String    @map("class_id") @db.Uuid
+  isPublished Boolean   @default(false) @map("is_published")
+  publishedAt DateTime? @map("published_at")
+
+  @@unique([examId, classId])
+  @@map("exam_publishes")
+}
+
+model Mark {
+  id            String   @id @default(uuid()) @db.Uuid
+  legacyId      String?  @map("legacy_id")
+  instituteId   String   @map("institute_id") @db.Uuid
+  examId        String   @map("exam_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  examSubjectId String   @map("exam_subject_id") @db.Uuid
+  shortCodeId   String   @map("short_code_id") @db.Uuid
+  obtained      Decimal? @db.Decimal(6, 2)
+  isAbsent      Boolean  @default(false) @map("is_absent")
+  enteredBy     String?  @map("entered_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([instituteId, examId, studentId, examSubjectId, shortCodeId])
+  @@index([instituteId, examId, examSubjectId])
+  @@map("marks")
+}
+
+model ResultSummary {
+  id               String          @id @default(uuid()) @db.Uuid
+  instituteId      String          @map("institute_id") @db.Uuid
+  examId           String          @map("exam_id") @db.Uuid
+  academicYearId   String          @map("academic_year_id") @db.Uuid
+  classId          String          @map("class_id") @db.Uuid
+  sectionId        String          @map("section_id") @db.Uuid
+  shiftId          String          @map("shift_id") @db.Uuid
+  groupId          String?         @map("group_id") @db.Uuid
+  studentId        String          @map("student_id") @db.Uuid
+  roll             Int
+  totalObtained    Decimal         @map("total_obtained") @db.Decimal(8, 2)
+  totalFull        Decimal         @map("total_full") @db.Decimal(8, 2)
+  percentage       Decimal         @db.Decimal(5, 2)
+  gpa              Decimal         @db.Decimal(3, 2)
+  gpaWithoutFourth Decimal         @map("gpa_without_fourth") @db.Decimal(3, 2)
+  letter           String
+  passed           Boolean
+  failedSubjects   Int             @map("failed_subjects")
+  missingMarks     Int             @default(0) @map("missing_marks")
+  meritClass       Int?            @map("merit_class")
+  meritSection     Int?            @map("merit_section")
+  meritGroup       Int?            @map("merit_group")
+  meritShift       Int?            @map("merit_shift")
+  workingDays      Int             @default(0) @map("working_days")
+  presentDays      Int             @default(0) @map("present_days")
+  remarks          String?
+  version          Int             @default(1)
+  processedAt      DateTime        @default(now()) @map("processed_at")
+  subjects         ResultSubject[]
+
+  @@unique([instituteId, examId, studentId])
+  @@index([instituteId, examId, classId])
+  @@map("result_summaries")
+}
+
+model ResultSubject {
+  id          String        @id @default(uuid()) @db.Uuid
+  instituteId String        @map("institute_id") @db.Uuid
+  resultId    String        @map("result_id") @db.Uuid
+  subjectId   String        @map("subject_id") @db.Uuid
+  subjectCode String        @map("subject_code")
+  subjectName String        @map("subject_name")
+  serial      Int           @default(0)
+  obtained    Decimal       @db.Decimal(7, 2)
+  fullMark    Decimal       @map("full_mark") @db.Decimal(7, 2)
+  percentage  Decimal       @db.Decimal(5, 2)
+  gp          Decimal       @db.Decimal(3, 2)
+  letter      String
+  passed      Boolean
+  isFourth    Boolean       @default(false) @map("is_fourth")
+  isMissing   Boolean       @default(false) @map("is_missing")
+  /// Per part: [{ code, obtained, total, pass, absent }]
+  parts       Json          @default("[]")
+  result      ResultSummary @relation(fields: [resultId], references: [id], onDelete: Cascade)
+
+  @@index([resultId])
+  @@map("result_subjects")
+}
+
+/// One processing run for an exam and class (kept for history; results are replaced each run).
+model ResultRun {
+  id           String   @id @default(uuid()) @db.Uuid
+  instituteId  String   @map("institute_id") @db.Uuid
+  examId       String   @map("exam_id") @db.Uuid
+  classId      String   @map("class_id") @db.Uuid
+  version      Int
+  studentCount Int      @map("student_count")
+  processedBy  String?  @map("processed_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  @@index([instituteId, examId, classId])
+  @@map("result_runs")
+}
+
+/// A special exam (e.g. a scholarship test) with one mark per subject.
+model SpecialExam {
+  id             String    @id @default(uuid()) @db.Uuid
+  instituteId    String    @map("institute_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  classId        String    @map("class_id") @db.Uuid
+  name           String
+  fullMark       Decimal   @map("full_mark") @db.Decimal(6, 2)
+  passMark       Decimal   @map("pass_mark") @db.Decimal(6, 2)
+  subjectIds     Json      @default("[]") @map("subject_ids")
+  examDate       DateTime? @map("exam_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  @@index([instituteId, academicYearId])
+  @@map("special_exams")
+}
+
+model SpecialMark {
+  id            String   @id @default(uuid()) @db.Uuid
+  instituteId   String   @map("institute_id") @db.Uuid
+  specialExamId String   @map("special_exam_id") @db.Uuid
+  studentId     String   @map("student_id") @db.Uuid
+  subjectId     String   @map("subject_id") @db.Uuid
+  obtained      Decimal? @db.Decimal(6, 2)
+  isAbsent      Boolean  @default(false) @map("is_absent")
+  enteredBy     String?  @map("entered_by") @db.Uuid
+  updatedAt     DateTime @updatedAt @map("updated_at")
+
+  @@unique([specialExamId, studentId, subjectId])
+  @@map("special_marks")
+}
+
+// ======================================================================
+// Online admission and payments (Phase 7)
+// ======================================================================
+
+/// An admission notice: which classes are open, the fee and the dates.
+model AdmissionCircular {
+  id             String    @id @default(uuid()) @db.Uuid
+  instituteId    String    @map("institute_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  title          String
+  classIds       Json      @default("[]") @map("class_ids")
+  fee            Decimal   @db.Decimal(10, 2)
+  opensAt        DateTime  @map("opens_at") @db.Date
+  closesAt       DateTime  @map("closes_at") @db.Date
+  isOpen         Boolean   @default(true) @map("is_open")
+  instructions   String?
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  @@index([instituteId, isOpen])
+  @@map("admission_circulars")
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  PAID
+  APPROVED
+  REJECTED
+  CONVERTED
+}
+
+model AdmissionApplication {
+  id                 String            @id @default(uuid()) @db.Uuid
+  legacyId           String?           @map("legacy_id")
+  instituteId        String            @map("institute_id") @db.Uuid
+  circularId         String            @map("circular_id") @db.Uuid
+  applicationNo      String            @map("application_no")
+  /// SHA-256 of the private key given to the applicant (needed for photo upload and payment).
+  accessKeyHash      String            @map("access_key_hash")
+  status             ApplicationStatus @default(SUBMITTED)
+  classId            String            @map("class_id") @db.Uuid
+  groupId            String?           @map("group_id") @db.Uuid
+  shiftId            String?           @map("shift_id") @db.Uuid
+  name               String
+  nameBn             String?           @map("name_bn")
+  gender             Gender
+  religion           Religion
+  dateOfBirth        DateTime          @map("date_of_birth") @db.Date
+  birthRegNo         String?           @map("birth_reg_no")
+  mobile             String
+  email              String?
+  fatherName         String            @map("father_name")
+  motherName         String            @map("mother_name")
+  guardianName       String?           @map("guardian_name")
+  guardianMobile     String?           @map("guardian_mobile")
+  presentAddress     Json?             @map("present_address")
+  permanentAddress   Json?             @map("permanent_address")
+  previousSchool     String?           @map("previous_school")
+  previousClass      String?           @map("previous_class")
+  previousResult     String?           @map("previous_result")
+  photoKey           String?           @map("photo_key")
+  fee                Decimal           @db.Decimal(10, 2)
+  paidAt             DateTime?         @map("paid_at")
+  convertedStudentId String?           @map("converted_student_id") @db.Uuid
+  decidedBy          String?           @map("decided_by") @db.Uuid
+  decisionNote       String?           @map("decision_note")
+  createdAt          DateTime          @default(now()) @map("created_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  deletedAt          DateTime?         @map("deleted_at")
+
+  @@unique([instituteId, applicationNo])
+  @@index([instituteId, circularId, status])
+  @@index([instituteId, createdAt])
+  @@index([mobile])
+  @@map("admission_applications")
+}
+
+enum PaymentProvider {
+  MOCK
+  SSLCOMMERZ
+  BKASH
+  NAGAD
+  CASH
+}
+
+enum PaymentStatus {
+  INITIATED
+  PAID
+  FAILED
+}
+
+model Payment {
+  id            String          @id @default(uuid()) @db.Uuid
+  instituteId   String          @map("institute_id") @db.Uuid
+  applicationId String          @map("application_id") @db.Uuid
+  provider      PaymentProvider
+  amount        Decimal         @db.Decimal(10, 2)
+  status        PaymentStatus   @default(INITIATED)
+  /// Our transaction id, sent to the provider and returned in callbacks.
+  tranId        String          @unique @map("tran_id")
+  providerRef   String?         @map("provider_ref")
+  raw           Json?
+  note          String?
+  recordedBy    String?         @map("recorded_by") @db.Uuid
+  verifiedAt    DateTime?       @map("verified_at")
+  createdAt     DateTime        @default(now()) @map("created_at")
+  updatedAt     DateTime        @updatedAt @map("updated_at")
+
+  @@index([instituteId, applicationId])
+  @@map("payments")
+}
+
+/// Every callback received from a payment provider, valid or not (for troubleshooting).
+model PaymentWebhookLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  provider  String
+  tranId    String?  @map("tran_id")
+  valid     Boolean
+  message   String?
+  body      Json?
+  ip        String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([tranId])
+  @@map("payment_webhook_logs")
+}
