@@ -227,33 +227,38 @@ Requirements: Docker Desktop, or Docker Engine with Compose v2.
 git clone <this repository>
 cd Puspokoli_School
 cp .env.example .env          # change the passwords and secrets (see Configuration)
-docker compose -f infra/docker-compose.yml --env-file .env up -d --build --wait
-#   or: make up    /   pnpm dc:up
+docker compose up -d --build --wait
 ```
 
-Open **http://localhost:8080**.
+Always run `docker compose` **from the project folder** (where `.env` is). The `compose.yaml` there
+loads `.env` and the stack in `infra/`. Running it from inside `infra/` stops with a
+"POSTGRES_USER is missing" message on purpose.
+
+Open **http://localhost:8080** on the server, or **http://<server-IP>:8080** (e.g. `http://192.168.0.10:8080`) from any
+phone or computer on the school network. The app works on any address: no setting has to name it.
+If other devices can't connect, allow port 8080 in the server's firewall.
 
 First login: `superadmin` with the `SEED_ADMIN_PASSWORD` from `.env` (default `Admin@12345`).
 You must set a new password right away.
 
 | Container | Role |
 |---|---|
-| `postgres` | PostgreSQL 16, data in the `pgdata` volume. Published on `127.0.0.1` only. |
+| `postgres` | PostgreSQL 16, data in the `pgdata` volume. **Not published to the host**; only the API reaches it. |
 | `api` | Applies database migrations, runs the seed (safe to repeat), then starts the API. Uploads go to the `uploads` volume. |
 | `web` | Next.js server. |
-| `nginx` | The only public port. `/api/*` goes to the API, everything else to the web app. |
+| `nginx` | **The only port published to the host** (`APP_PORT`, all network interfaces). `/api/*` goes to the API, everything else to the web app. |
 
 Public pages (no login): `/bn/admission`, `/bn/admission/status` and `/bn/notices`. They are linked
 from the login page.
 
-Everyday commands (`make <x>` or `pnpm dc:<x>`):
+Everyday commands (from the project folder; `make` and `pnpm dc:*` shortcuts also exist):
 
 ```bash
-make ps             # container status and health
-make logs s=api     # follow one container's logs
-make down           # stop (data is kept)
-make migrate        # apply migrations in the running API
-make seed           # re-run the seed
+docker compose ps                  # container status and health
+docker compose logs -f api         # follow one container's logs
+docker compose stop                # stop (data is kept)
+docker compose start               # start again
+docker compose up -d --build       # rebuild after updating the code
 ```
 
 **Sample data.** With `SEED_SAMPLE_DATA=true`, a school with no academic years gets sample years
@@ -263,7 +268,7 @@ make seed           # re-run the seed
 **Backups.** Dump the database and copy the `uploads` volume:
 
 ```bash
-docker compose -f infra/docker-compose.yml --env-file .env exec postgres pg_dump -U school school_db > backup.sql
+docker compose exec postgres pg_dump -U school school_db > backup.sql
 ```
 
 **HTTPS.** Put a TLS-terminating proxy in front of nginx, or add certificates to
@@ -281,7 +286,7 @@ All settings are in `.env` (copy from `.env.example`).
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database login. **Change the password.** |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Token secrets, at least 32 characters each. Generate them with `openssl rand -hex 48`. |
 | `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL_DAYS` | Session lengths (default 15 minutes / 7 days). |
-| `WEB_URL` | Public address of the site, used in links and payment callbacks. |
+| `WEB_URL` | Optional public address, e.g. `https://school.example.com`. Leave it empty to serve on any address. Set it for SSLCommerz (the provider calls it back) and to get full password-reset links instead of a path. |
 | `COOKIE_SECURE` | `true` when served over HTTPS. |
 | `RATE_LIMIT_PER_MINUTE` | Requests per minute per IP address (default 300). Login and public forms have stricter limits of their own. |
 | `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | The first SuperAdmin account. |
@@ -307,7 +312,7 @@ All settings are in `.env` (copy from `.env.example`).
 
 ```bash
 pnpm install
-make db             # only PostgreSQL in Docker (or: pnpm dc:db)
+pnpm dc:db          # only PostgreSQL in Docker, published on 127.0.0.1 via infra/docker-compose.dev.yml
 pnpm db:migrate
 pnpm db:seed
 pnpm dev            # API on :4000, web on :3000 → open http://localhost:3000
@@ -421,7 +426,7 @@ Makefile                   short commands
 
 Known gaps:
 - **Password reset links are not sent by SMS yet.** They are written to the API log
-  (`make logs s=api`) for an administrator to pass on. Admins can also reset passwords from the
+  (`docker compose logs api`) for an administrator to pass on. Admins can also reset passwords from the
   Users page.
 - **Real-account testing still needed.** The SSLCommerz payment adapter and the SSL Wireless and
   BulkSMSBD SMS adapters were written from the providers' public documentation and need a test with

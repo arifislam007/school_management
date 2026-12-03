@@ -48,10 +48,10 @@ function safeEqual(a: string, b: string): boolean {
  */
 export class MockPaymentGateway implements PaymentGateway {
   readonly name = 'MOCK';
-  constructor(private readonly webUrl: string) {}
 
   async initiate(input: InitiateInput) {
-    return { redirectUrl: `${this.webUrl}/en/admission/mock-pay?tran=${encodeURIComponent(input.tranId)}&amount=${input.amount}` };
+    // Relative, so it works on whatever address the applicant opened the site with.
+    return { redirectUrl: `/en/admission/mock-pay?tran=${encodeURIComponent(input.tranId)}&amount=${input.amount}` };
   }
 
   async verify(body: Record<string, unknown>, headers: Record<string, string | undefined>): Promise<VerifiedPayment> {
@@ -80,6 +80,9 @@ export class SslCommerzGateway implements PaymentGateway {
 
   async initiate(input: InitiateInput) {
     this.assertConfigured();
+    if (!/^https?:\/\//.test(input.urls.ipn)) {
+      throw new BadRequestException('SSLCommerz needs the public address of the site. Set WEB_URL in .env (e.g. https://school.example.com).');
+    }
     const form = new URLSearchParams({
       store_id: this.storeId,
       store_passwd: this.storePassword,
@@ -132,11 +135,11 @@ export class NotConnectedGateway implements PaymentGateway {
   }
 }
 
-export function createPaymentGateway(provider: string, webUrl: string): PaymentGateway {
+export function createPaymentGateway(provider: string): PaymentGateway {
   switch (provider) {
     case 'MOCK':
       if (process.env.PAYMENTS_MOCK_ENABLED === 'false') throw new BadRequestException('Test payments are turned off');
-      return new MockPaymentGateway(webUrl);
+      return new MockPaymentGateway();
     case 'SSLCOMMERZ':
       return new SslCommerzGateway();
     case 'BKASH':

@@ -51,7 +51,7 @@ export class AdmissionService {
     private readonly events: EventEmitter2,
     config: ConfigService<Env, true>,
   ) {
-    this.webUrl = config.get('WEB_URL', { infer: true }).replace(/\/$/, '');
+    this.webUrl = (config.get('WEB_URL', { infer: true }) ?? '').replace(/\/$/, '');
   }
 
   private get db() {
@@ -266,7 +266,7 @@ export class AdmissionService {
     if (app.status !== 'SUBMITTED') throw new BadRequestException(app.status === 'PAID' ? 'The fee is already paid' : 'This application cannot be paid now');
     const amount = Number(app.fee);
     if (amount <= 0) throw new BadRequestException('There is no fee for this application');
-    const gateway = createPaymentGateway(provider, this.webUrl);
+    const gateway = createPaymentGateway(provider);
     const tranId = `ADM-${app.applicationNo}-${randomBytes(5).toString('hex')}`;
     const payment = await this.db.payment.create({
       data: { instituteId: app.instituteId, applicationId: app.id, provider: provider as never, amount, tranId },
@@ -296,7 +296,7 @@ export class AdmissionService {
   async handleCallback(provider: string, body: Record<string, unknown>, headers: Record<string, string | undefined>, ip: string | undefined) {
     let verified;
     try {
-      verified = await createPaymentGateway(provider.toUpperCase(), this.webUrl).verify(body, headers);
+      verified = await createPaymentGateway(provider.toUpperCase()).verify(body, headers);
     } catch (err) {
       verified = { tranId: String(body.tran_id ?? body.tranId ?? ''), ok: false, message: err instanceof Error ? err.message : 'Verification failed', raw: body };
     }

@@ -28,7 +28,7 @@ test:
 	pnpm test
 
 db:            ## Start only PostgreSQL, for local development with `pnpm dev`
-	$(COMPOSE) up -d postgres
+	$(COMPOSE) -f infra/docker-compose.dev.yml up -d postgres
 
 dev: db
 	pnpm dev

@@ -20,7 +20,7 @@
     "dc:migrate": "docker compose -f infra/docker-compose.yml --env-file .env exec api ./node_modules/.bin/prisma migrate deploy",
     "dc:seed": "docker compose -f infra/docker-compose.yml --env-file .env exec api ./node_modules/.bin/ts-node --transpile-only prisma/seed.ts",
     "dc:ps": "docker compose -f infra/docker-compose.yml --env-file .env ps",
-    "dc:db": "docker compose -f infra/docker-compose.yml --env-file .env up -d postgres",
+    "dc:db": "docker compose -f infra/docker-compose.yml -f infra/docker-compose.dev.yml --env-file .env up -d postgres",
     "test:e2e": "node scripts/e2e.mjs"
   },
   "devDependencies": {

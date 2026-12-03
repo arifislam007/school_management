@@ -236,7 +236,8 @@ export class PublicAdmissionController {
     const result = await this.admission.handleCallback(provider, (req.body ?? {}) as Record<string, unknown>, headers, req.ip);
     if (redirect === '1') {
       const qs = new URLSearchParams({ ...(result.applicationNo ? { no: result.applicationNo } : {}), paid: result.ok ? '1' : '0' });
-      res.redirect(303, this.admission.webUrlFor(`/en/admission/status?${qs}`));
+      // Relative: the browser stays on the address it came from.
+      res.redirect(303, `/en/admission/status?${qs}`);
       return;
     }
     return { ok: result.ok };

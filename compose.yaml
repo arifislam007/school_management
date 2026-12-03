@@ -1,0 +1,12 @@
+# Lets plain `docker compose ...` work from the project folder, with .env loaded:
+#   docker compose up -d --build     start (or rebuild) everything
+#   docker compose start / stop      start / stop existing containers
+#   docker compose ps / logs -f api  status / logs
+# The stack itself is defined in infra/docker-compose.yml.
+# Same project name as infra/docker-compose.yml, so these commands manage the same
+# containers and data volumes (never a second, empty copy).
+name: puspokoli-school
+
+include:
+  - path: infra/docker-compose.yml
+    env_file: .env

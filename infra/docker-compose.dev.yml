@@ -1,0 +1,6 @@
+# Local development only: publishes PostgreSQL on 127.0.0.1 so `pnpm dev` or a DB tool can reach it.
+# Not used on the server. Used by `pnpm dc:db` / `make db`.
+services:
+  postgres:
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"

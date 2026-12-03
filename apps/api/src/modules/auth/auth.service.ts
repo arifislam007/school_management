@@ -46,7 +46,7 @@ export class AuthService {
   ) {
     this.accessTtlSeconds = durationToSeconds(config.get('JWT_ACCESS_TTL', { infer: true }));
     this.refreshTtlDays = config.get('JWT_REFRESH_TTL_DAYS', { infer: true });
-    this.webUrl = config.get('WEB_URL', { infer: true });
+    this.webUrl = (config.get('WEB_URL', { infer: true }) ?? '').replace(/\/$/, '');
   }
 
   async login(username: string, password: string, meta: ClientMeta): Promise<IssuedSession> {

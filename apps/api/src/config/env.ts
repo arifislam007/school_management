@@ -11,7 +11,9 @@ export const envSchema = z.object({
   JWT_REFRESH_TTL_DAYS: z.coerce.number().int().min(1).max(90).default(7),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   STORAGE_DIR: z.string().default('./storage'),
-  WEB_URL: z.string().url().default('http://localhost:3000'),
+  /** Public address of the site. Optional: pages and redirects work on any host without it. Needed
+   *  only where another system must reach the site (SSLCommerz callbacks) and for full reset links. */
+  WEB_URL: z.union([z.string().url(), z.literal('')]).default(''),
   /** Key for encrypting stored secrets (SMS gateway credentials). Defaults to one derived from JWT_ACCESS_SECRET. */
   DATA_ENCRYPTION_KEY: z.string().min(32).optional(),
   /** Requests per minute per client IP, across the whole API. */
