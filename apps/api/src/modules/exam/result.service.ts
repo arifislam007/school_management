@@ -290,6 +290,7 @@ export class ResultService implements OnModuleInit {
       studentCode: info.get(r.studentId)?.studentCode ?? '',
       name: info.get(r.studentId)?.name ?? '',
       roll: r.roll,
+      sectionId: r.sectionId,
       section: l.section(r.sectionId),
       group: l.group(r.groupId),
       shift: l.shift(r.shiftId),

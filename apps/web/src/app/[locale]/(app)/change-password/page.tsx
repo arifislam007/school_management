@@ -9,6 +9,7 @@ import { useForm } from 'react-hook-form';
 import { z } from 'zod';
 import { PageHeader } from '@/components/guard';
 import { NewPasswordFields } from '@/components/new-password-fields';
+import { SignatureBox } from '@/components/signature-box';
 import { useRouter } from '@/i18n/routing';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
@@ -16,6 +17,7 @@ import { applyServerErrors, Field } from '@/lib/form';
 
 export default function ChangePasswordPage() {
   const t = useTranslations('auth');
+  const ts = useTranslations('signature');
   const { user, clear } = useAuth();
   const { message } = App.useApp();
   const router = useRouter();
@@ -66,6 +68,11 @@ export default function ChangePasswordPage() {
           </Button>
         </Form>
       </Card>
+      {!user?.mustChangePassword && (
+        <Card title={ts('myTitle')} style={{ maxWidth: 480, marginTop: 16 }}>
+          <SignatureBox path="/users/me/signature" editable />
+        </Card>
+      )}
     </>
   );
 }

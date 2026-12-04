@@ -3,6 +3,7 @@ import type { InstituteInput } from '@school/shared';
 import { AuditService } from '../../common/audit/audit.service';
 import { RequestContext } from '../../common/context/request-context';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { signatureExtension } from '../../common/storage/signature-image';
 import { StorageService } from '../../common/storage/storage.service';
 
 export const LOGO_TYPES: Record<string, string> = {
@@ -84,5 +85,30 @@ export class InstituteService {
       after: { logoKey: key },
     });
     return after;
+  }
+
+  /** Head teacher's signature, printed on result cards, tabulation sheets and admit cards. */
+  async setHeadSignature(file: Express.Multer.File | undefined) {
+    const ext = signatureExtension(file);
+    const before = await this.current();
+    const key = await this.storage.save(`signatures/${RequestContext.requireInstituteId()}`, file!.buffer, ext);
+    await this.prisma.db.institute.update({ where: { id: before.id }, data: { headSignatureKey: key } });
+    await this.storage.remove(before.headSignatureKey);
+    await this.audit.log({ module: 'institute', entity: 'Institute', entityId: before.id, action: 'UPDATE', before: { headSignatureKey: before.headSignatureKey }, after: { headSignatureKey: key } });
+    return { hasHeadSignature: true };
+  }
+
+  async removeHeadSignature() {
+    const before = await this.current();
+    if (!before.headSignatureKey) return;
+    await this.prisma.db.institute.update({ where: { id: before.id }, data: { headSignatureKey: null } });
+    await this.storage.remove(before.headSignatureKey);
+    await this.audit.log({ module: 'institute', entity: 'Institute', entityId: before.id, action: 'UPDATE', before: { headSignatureKey: before.headSignatureKey }, after: { headSignatureKey: null } });
+  }
+
+  async headSignatureKey(): Promise<string> {
+    const key = (await this.current()).headSignatureKey;
+    if (!key) throw new NotFoundException('No signature uploaded');
+    return key;
   }
 }

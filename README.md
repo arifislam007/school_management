@@ -177,7 +177,7 @@ flowchart TD
 
 ```mermaid
 flowchart LR
-    B[Browser] -->|:8080| N[nginx]
+    B[Browser] -->|:8005| N[nginx]
     N -->|/api/*| API[NestJS API]
     N -->|everything else| WEB[Next.js]
     API --> R[Rate limit] --> J[JWT check] --> PM[Permission check<br/>menu:action]
@@ -234,9 +234,9 @@ Always run `docker compose` **from the project folder** (where `.env` is). The `
 loads `.env` and the stack in `infra/`. Running it from inside `infra/` stops with a
 "POSTGRES_USER is missing" message on purpose.
 
-Open **http://localhost:8080** on the server, or **http://<server-IP>:8080** (e.g. `http://192.168.0.10:8080`) from any
+Open **http://localhost:8005** on the server, or **http://<server-IP>:8005** (e.g. `http://192.168.0.10:8005`) from any
 phone or computer on the school network. The app works on any address: no setting has to name it.
-If other devices can't connect, allow port 8080 in the server's firewall.
+If other devices can't connect, allow port 8005 in the server's firewall.
 
 First login: `superadmin` with the `SEED_ADMIN_PASSWORD` from `.env` (default `Admin@12345`).
 You must set a new password right away.
@@ -285,7 +285,7 @@ All settings are in `.env` (copy from `.env.example`).
 
 | Variable | Purpose |
 |---|---|
-| `APP_PORT` | Public port (default `8080`). |
+| `APP_PORT` | Public port (default `8005`). |
 | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB` | Database login. **Change the password.** |
 | `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET` | Token secrets, at least 32 characters each. Generate them with `openssl rand -hex 48`. |
 | `JWT_ACCESS_TTL`, `JWT_REFRESH_TTL_DAYS` | Session lengths (default 15 minutes / 7 days). |

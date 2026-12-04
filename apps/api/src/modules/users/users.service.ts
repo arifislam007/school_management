@@ -20,6 +20,8 @@ import { AuthUserLoader } from '../../common/auth/auth-user.loader';
 import { RequestContext } from '../../common/context/request-context';
 import { paginated, toSkipTake } from '../../common/pagination';
 import { PrismaService } from '../../common/prisma/prisma.service';
+import { signatureExtension } from '../../common/storage/signature-image';
+import { StorageService } from '../../common/storage/storage.service';
 import { AuthService, BCRYPT_ROUNDS } from '../auth/auth.service';
 
 export interface UserListQuery extends PaginationQuery {
@@ -39,6 +41,7 @@ const userSelect = {
   isActive: true,
   mustChangePassword: true,
   lastLoginAt: true,
+  signatureKey: true,
   createdAt: true,
   updatedAt: true,
   roles: { select: { role: { select: { id: true, name: true, isSystem: true } } } },
@@ -47,8 +50,8 @@ const userSelect = {
 type UserRow = Prisma.UserGetPayload<{ select: typeof userSelect }>;
 
 function present(row: UserRow) {
-  const { roles, ...rest } = row;
-  return { ...rest, roles: roles.map((r) => r.role) };
+  const { roles, signatureKey, ...rest } = row;
+  return { ...rest, hasSignature: Boolean(signatureKey), roles: roles.map((r) => r.role) };
 }
 export type UserDto = ReturnType<typeof present>;
 
@@ -59,6 +62,7 @@ export class UsersService {
     private readonly audit: AuditService,
     private readonly loader: AuthUserLoader,
     private readonly auth: AuthService,
+    private readonly storage: StorageService,
   ) {}
 
   async list(q: UserListQuery): Promise<Paginated<UserDto>> {
@@ -221,5 +225,33 @@ export class UsersService {
     if (others === 0) {
       throw new ForbiddenException('At least one active SuperAdmin must remain');
     }
+  }
+  // ---------------------------------------------------------------- signature
+
+  /** A user's signature, printed where they sign (for example as class teacher). */
+  async setSignature(id: string, file: Express.Multer.File | undefined) {
+    const ext = signatureExtension(file);
+    const user = await this.prisma.db.user.findFirst({ where: { id }, select: { id: true, signatureKey: true } });
+    if (!user) throw new NotFoundException('User not found');
+    const key = await this.storage.save(`signatures/${RequestContext.requireInstituteId()}`, file!.buffer, ext);
+    await this.prisma.db.user.update({ where: { id }, data: { signatureKey: key } });
+    await this.storage.remove(user.signatureKey);
+    await this.audit.log({ module: 'users', entity: 'User', entityId: id, action: 'UPDATE', before: { signatureKey: user.signatureKey }, after: { signatureKey: key } });
+    return { hasSignature: true };
+  }
+
+  async removeSignature(id: string) {
+    const user = await this.prisma.db.user.findFirst({ where: { id }, select: { id: true, signatureKey: true } });
+    if (!user) throw new NotFoundException('User not found');
+    if (!user.signatureKey) return;
+    await this.prisma.db.user.update({ where: { id }, data: { signatureKey: null } });
+    await this.storage.remove(user.signatureKey);
+    await this.audit.log({ module: 'users', entity: 'User', entityId: id, action: 'UPDATE', before: { signatureKey: user.signatureKey }, after: { signatureKey: null } });
+  }
+
+  async signatureKey(id: string): Promise<string> {
+    const user = await this.prisma.db.user.findFirst({ where: { id }, select: { signatureKey: true } });
+    if (!user?.signatureKey) throw new NotFoundException('No signature uploaded');
+    return user.signatureKey;
   }
 }

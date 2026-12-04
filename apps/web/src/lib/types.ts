@@ -15,6 +15,7 @@ export interface UserRow {
   isActive: boolean;
   mustChangePassword: boolean;
   lastLoginAt: string | null;
+  hasSignature: boolean;
   createdAt: string;
   roles: RoleRef[];
 }
@@ -46,6 +47,8 @@ export interface Institute {
   email: string | null;
   website: string | null;
   logoKey: string | null;
+  headTeacherName: string | null;
+  headSignatureKey: string | null;
 }
 
 export interface AuditRow {

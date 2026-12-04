@@ -83,6 +83,7 @@ export const instituteSchema = z.object({
   phone: optionalText(30),
   email: z.string().trim().email().optional().or(z.literal('').transform(() => undefined)),
   website: optionalText(200),
+  headTeacherName: optionalText(150),
 });
 export type InstituteInput = z.input<typeof instituteSchema>;
 

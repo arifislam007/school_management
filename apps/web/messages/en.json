@@ -158,7 +158,8 @@
     "website": "Website",
     "logo": "Logo",
     "uploadLogo": "Upload logo",
-    "logoHelp": "PNG, JPG or WEBP, up to 1 MB"
+    "logoHelp": "PNG, JPG or WEBP, up to 1 MB",
+    "headTeacherName": "Head teacher name"
   },
   "audit": {
     "title": "Audit Log",
@@ -881,5 +882,16 @@
     "total": "Total",
     "collected": "Fees collected",
     "count": "Payments"
+  },
+  "signature": {
+    "headTitle": "Head teacher's signature",
+    "userTitle": "Signature",
+    "myTitle": "My signature",
+    "none": "No signature uploaded",
+    "upload": "Upload signature",
+    "replace": "Replace",
+    "remove": "Remove",
+    "removeConfirm": "Remove this signature?",
+    "help": "PNG, JPG or WEBP up to 512 KB. Sign on white paper, photo or scan it, crop tightly; a PNG with a transparent background looks best. It is printed on result cards, tabulation sheets and admit cards."
   }
 }

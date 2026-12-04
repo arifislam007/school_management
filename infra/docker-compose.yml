@@ -1,6 +1,6 @@
 # Full stack: PostgreSQL + API + Web + nginx.
 # Run from the project folder:  docker compose up -d --build   (compose.yaml there loads .env)
-# Then open http://<this computer's address>:${APP_PORT} (default 8080) from any device on the network.
+# Then open http://<this computer's address>:${APP_PORT} (default 8005) from any device on the network.
 # Only nginx is published to the host; postgres, api and web are reachable only inside Docker.
 name: puspokoli-school
 
@@ -67,7 +67,7 @@ services:
     image: nginx:1.27-alpine
     restart: unless-stopped
     ports:
-      - "${APP_PORT:-8080}:80"
+      - "${APP_PORT:-8005}:80"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/conf.d/default.conf:ro
     depends_on:

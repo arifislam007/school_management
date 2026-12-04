@@ -32,21 +32,24 @@ enum AuditAction {
 
 /// The school. `instituteId` equals its own `id`, so it follows the same scoping rule.
 model Institute {
-  id            String    @id @default(uuid()) @db.Uuid
-  legacyId      String?   @map("legacy_id")
-  instituteId   String    @unique @map("institute_id") @db.Uuid
-  name          String
-  nameBn        String?   @map("name_bn")
-  eiin          String?
-  instituteCode String?   @map("institute_code")
-  address       String?
-  phone         String?
-  email         String?
-  website       String?
-  logoKey       String?   @map("logo_key")
-  createdAt     DateTime  @default(now()) @map("created_at")
-  updatedAt     DateTime  @updatedAt @map("updated_at")
-  deletedAt     DateTime? @map("deleted_at")
+  id               String    @id @default(uuid()) @db.Uuid
+  legacyId         String?   @map("legacy_id")
+  instituteId      String    @unique @map("institute_id") @db.Uuid
+  name             String
+  nameBn           String?   @map("name_bn")
+  eiin             String?
+  instituteCode    String?   @map("institute_code")
+  address          String?
+  phone            String?
+  email            String?
+  website          String?
+  logoKey          String?   @map("logo_key")
+  /// Head teacher shown under the signature line on printed documents.
+  headTeacherName  String?   @map("head_teacher_name")
+  headSignatureKey String?   @map("head_signature_key")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  deletedAt        DateTime? @map("deleted_at")
 
   @@index([legacyId])
   @@map("institutes")
@@ -62,6 +65,8 @@ model User {
   mobile             String?
   fullName           String    @map("full_name")
   designation        String?
+  /// Signature image printed on documents where this user signs (e.g. class teacher).
+  signatureKey       String?   @map("signature_key")
   userType           UserType  @default(STAFF) @map("user_type")
   passwordHash       String    @map("password_hash")
   isActive           Boolean   @default(true) @map("is_active")

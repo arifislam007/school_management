@@ -13,6 +13,7 @@ import { api, apiUrl } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { applyServerErrors, Field } from '@/lib/form';
 import type { Institute } from '@/lib/types';
+import { SignatureBox } from '@/components/signature-box';
 
 const FIELDS: { name: keyof InstituteInput; span?: number }[] = [
   { name: 'name' },
@@ -22,6 +23,7 @@ const FIELDS: { name: keyof InstituteInput; span?: number }[] = [
   { name: 'phone' },
   { name: 'email' },
   { name: 'website' },
+  { name: 'headTeacherName' },
   { name: 'address', span: 24 },
 ];
 
@@ -123,6 +125,9 @@ function InstituteContent() {
               )}
               <Typography.Text type="secondary">{t('institute.logoHelp')}</Typography.Text>
             </Space>
+          </Card>
+          <Card title={t('signature.headTitle')} style={{ marginTop: 16 }}>
+            <SignatureBox path="/institute/head-signature" editable={editable} />
           </Card>
         </Col>
       </Row>

@@ -3,7 +3,7 @@ COMPOSE = docker compose -f infra/docker-compose.yml --env-file .env
 
 .PHONY: up down build logs ps migrate seed test dev db
 
-up:            ## Build and start everything (http://localhost:8080)
+up:            ## Build and start everything (http://localhost:8005)
 	$(COMPOSE) up -d --build
 
 down:          ## Stop everything (data is kept in volumes)

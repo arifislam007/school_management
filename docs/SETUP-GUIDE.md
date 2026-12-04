@@ -21,7 +21,7 @@ flowchart LR
 
 ## 1. First login
 
-1. Open the site: `http://<server address>:8080` (for example `http://192.168.0.97:8080`).
+1. Open the site: `http://<server address>:8005` (for example `http://192.168.0.97:8005`).
 2. Log in as **superadmin** with the password from the `.env` file (`SEED_ADMIN_PASSWORD`).
 3. The app asks for a new password. Choose a strong one and keep it safe.
 

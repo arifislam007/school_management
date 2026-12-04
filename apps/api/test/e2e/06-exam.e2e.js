@@ -1,4 +1,4 @@
-const { check, call, suite, waitJob, makeUser } = require('./lib');
+const { check, call, suite, waitJob, makeUser, form } = require('./lib');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -144,6 +144,27 @@ module.exports = async function examSuite() {
   const noStudents = await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'admit-cards', classId: c2.id, sectionId: sec(3, 'A').id });
   const noStudentsDone = await waitJob(noStudents.data.id, 60_000);
   check('admit cards for a section of another class fail clearly', noStudentsDone.status === 'FAILED' && /No students/.test(noStudentsDone.error || ''), JSON.stringify(noStudentsDone).slice(0, 200));
+  // ---------------- signatures on printed documents
+  const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
+  const imageCount = (buf) => (buf.toString('latin1').match(/\/Subtype\s*\/Image/g) || []).length;
+  const sB = sec(2, 'B');
+  const bStudent = (await call('GET', `/exams/${hy.id}/results?classId=${c2.id}&sectionId=${sB.id}`)).data[0];
+  const cardBefore = await call('GET', `/exams/${hy.id}/pdf?kind=result-cards&studentId=${bStudent.studentId}`);
+  check('signature upload refuses a non-image', (await call('POST', '/institute/head-signature', form({}, { buffer: Buffer.from('not an image'), name: 's.png' }))).status === 400);
+  check('head teacher signature uploads', (await call('POST', '/institute/head-signature', form({}, { buffer: PNG1, name: 's.png' }))).status === 201);
+  const inst = (await call('GET', '/institute')).data;
+  check('head teacher name is saved with the profile', (await call('PUT', '/institute', { name: inst.name, headTeacherName: 'Md. Rahman' })).status === 200);
+  check('head teacher signature can be viewed', (await call('GET', '/institute/head-signature')).status === 200);
+  check('class teacher uploads their own signature', (await call('POST', '/users/me/signature', form({}, { buffer: PNG1, name: 's.png' }), { token: classT.token })).status === 201);
+  check('teacher sees their own signature', (await call('GET', '/users/me/signature', undefined, { token: classT.token })).status === 200);
+  check("a teacher cannot change another user's signature", (await call('POST', `/users/${classT.id}/signature`, form({}, { buffer: PNG1, name: 's.png' }), { token: subjT.token })).status === 403);
+  const sigUsers = (await call('GET', '/users?search=e2e_exam_class_t')).data.items;
+  check('user list shows who has a signature', sigUsers[0]?.hasSignature === true);
+  const cardAfter = await call('GET', `/exams/${hy.id}/pdf?kind=result-cards&studentId=${bStudent.studentId}`);
+  check('result card prints head + class teacher signatures', isPdf(cardAfter) && imageCount(cardAfter.data) >= imageCount(cardBefore.data) + 2, `${imageCount(cardBefore.data)} -> ${imageCount(cardAfter.data)}`);
+  const admitSig = await call('GET', `/exams/${hy.id}/pdf?kind=admit-cards&studentId=${bStudent.studentId}`);
+  check('admit card prints the signatures too', isPdf(admitSig) && imageCount(admitSig.data) >= 2);
+  check('head signature can be removed', (await call('DELETE', '/institute/head-signature')).status === 204 && (await call('GET', '/institute/head-signature')).status === 404);
   check('PDF export needs a class or student',(await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'tabulation' })).status === 400);
   check('subject teacher cannot export class PDFs', (await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'tabulation', classId: c2.id }, { token: subjT.token })).status === 403);
 

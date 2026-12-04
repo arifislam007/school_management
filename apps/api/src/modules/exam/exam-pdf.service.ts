@@ -13,6 +13,11 @@ import { ResultService } from './result.service';
 
 export const EXAM_PDF_JOB = 'exam.pdf';
 
+interface Signature {
+  img: string | null;
+  name: string;
+}
+
 type ResultRow = Awaited<ReturnType<ResultService['results']>>[number];
 
 const LABELS = {
@@ -75,8 +80,13 @@ const CSS = `
   .summary .big { font-size: 15px; font-weight: 700; }
   .scale { margin-top: 8px; width: auto; font-size: 9px; }
   .scale td, .scale th { padding: 1px 6px; }
-  .signs { display: flex; justify-content: space-between; margin-top: 46px; }
-  .signs div { width: 28%; text-align: center; border-top: 1px solid #333; padding-top: 3px; }
+  .signs { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 18px; }
+  .signs > .sg { width: 28%; }
+  .sg { text-align: center; }
+  .sg-pic { height: 40px; display: flex; align-items: flex-end; justify-content: center; }
+  .sg-pic img { max-height: 100%; max-width: 90%; object-fit: contain; }
+  .sg-line { border-top: 1px solid #333; padding-top: 2px; }
+  .sg-name { font-size: 0.85em; color: #333; }
   .draft { position: fixed; top: 40%; left: 0; right: 0; text-align: center; font-size: 46px; font-weight: 800; color: rgba(185, 28, 28, .12); transform: rotate(-24deg); pointer-events: none; }
   /* Tabulation sheet (school format) */
   .ts-school { display: flex; align-items: center; justify-content: center; gap: 10px; text-align: center; margin-bottom: 6px; }
@@ -120,8 +130,9 @@ const CSS = `
   .ac-routine td { padding: 1px 4px; }
   .ac-routine td.c { text-align: center; white-space: nowrap; }
   .ac-ins { margin-top: 5px; font-size: 9.5px; white-space: pre-line; }
-  .ac-signs { display: flex; justify-content: space-between; margin-top: 28px; font-size: 10px; }
-  .ac-signs div { width: 22%; text-align: center; border-top: 1px solid #333; padding-top: 2px; }
+  .ac-signs { display: flex; justify-content: space-between; align-items: flex-start; margin-top: 10px; font-size: 10px; }
+  .ac-signs > .sg { width: 22%; }
+  .ac-signs .sg-pic { height: 32px; }
   .ac-page.two .ac-signs { position: absolute; left: 10px; right: 10px; bottom: 8px; }
 `;
 
@@ -224,7 +235,35 @@ export class ExamPdfService implements OnModuleInit {
       studentExtra: new Map(students.map((s) => [s.id, s])),
       scale: scale.ranges,
       printed: dhakaDateString(),
+      sig: await this.signatures(exam.academicYearId, [...new Set(rows.map((r) => r.sectionId))]),
     };
+  }
+
+  /**
+   * Signatures for printed documents: the head teacher (Institute Profile) and each section's
+   * class teacher (Teacher Assignments for the exam's year, with the signature on their user).
+   */
+  private async signatures(academicYearId: string, sectionIds: string[]) {
+    const [inst, assignments] = await Promise.all([
+      this.db.institute.findFirst({ select: { headTeacherName: true, headSignatureKey: true } }),
+      this.db.teacherAssignment.findMany({
+        where: { academicYearId, sectionId: { in: sectionIds }, isClassTeacher: true },
+        include: { teacher: { select: { fullName: true, signatureKey: true } } },
+      }),
+    ]);
+    const head: Signature = { img: await this.logoDataUrl(inst?.headSignatureKey), name: inst?.headTeacherName ?? '' };
+    const bySection = new Map<string, Signature>();
+    for (const a of assignments) bySection.set(a.sectionId, { img: await this.logoDataUrl(a.teacher.signatureKey), name: a.teacher.fullName });
+    return { head, classTeacher: (sectionId: string): Signature => bySection.get(sectionId) ?? { img: null, name: '' } };
+  }
+
+  /** A signature block: the image (if uploaded) above the line, the role under it, then the name. */
+  private sign(label: string, sig?: Signature): string {
+    return `<div class="sg">
+      <div class="sg-pic">${sig?.img ? `<img src="${sig.img}" alt="">` : ''}</div>
+      <div class="sg-line">${esc(label)}</div>
+      <div class="sg-name">${sig?.name ? esc(sig.name) : '&nbsp;'}</div>
+    </div>`;
   }
 
   private async logoDataUrl(key?: string | null): Promise<string | null> {
@@ -320,7 +359,7 @@ export class ExamPdfService implements OnModuleInit {
       </table>
       ${r.remarks ? `<p><b>${esc(L.remarks)}:</b> ${esc(r.remarks)}</p>` : ''}
       ${scale}
-      <div class="signs"><div>${esc(L.classTeacher)}</div><div>${esc(L.guardian)}</div><div>${esc(L.head)}</div></div>
+      <div class="signs">${this.sign(L.classTeacher, ctx.sig.classTeacher(r.sectionId))}${this.sign(L.guardian)}${this.sign(L.head, ctx.sig.head)}</div>
       <div class="muted" style="margin-top:6px;font-size:8px">${esc(L.printed)}: ${esc(ctx.printed)}</div>
     </div>`;
   }
@@ -378,6 +417,7 @@ export class ExamPdfService implements OnModuleInit {
       examName: (bn && exam.nameBn) || exam.name,
       yearName: year?.name ?? '',
     };
+    const sig = await this.signatures(exam.academicYearId, [...new Set(enrollments.map((e) => e.sectionId))]);
     const dayNames = bn ? ['রবি', 'সোম', 'মঙ্গল', 'বুধ', 'বৃহঃ', 'শুক্র', 'শনি'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
     const hasRoutine = routine.length > 0;
 
@@ -431,7 +471,7 @@ export class ExamPdfService implements OnModuleInit {
             <tbody>${rows}</tbody>
           </table>` : ''}
           ${exam.admitInstructions ? `<div class="ac-ins"><b>${esc(L.instructions)}:</b> ${esc(exam.admitInstructions)}</div>` : ''}
-          <div class="ac-signs"><div>${esc(L.studentSign)}</div><div>${esc(L.classTeacher)}</div><div>${esc(L.examController)}</div><div>${esc(L.head)}</div></div>
+          <div class="ac-signs">${this.sign(L.studentSign)}${this.sign(L.classTeacher, sig.classTeacher(e.sectionId))}${this.sign(L.examController)}${this.sign(L.head, sig.head)}</div>
         </div>` };
       }),
     );
@@ -521,7 +561,7 @@ export class ExamPdfService implements OnModuleInit {
           <div><h1>${esc(ctx.instituteName)}</h1>${ctx.address ? `<div>${esc(ctx.address)}</div>` : ''}</div>
         </div>
         <table class="ts-table"><thead>${head}</thead>${blocks}</table>
-        <div class="signs"><div>${esc(L.classTeacher)}</div><div>${esc(L.head)}</div><div class="muted" style="border:none">${esc(L.printed)}: ${esc(ctx.printed)}</div></div>
+        <div class="signs">${this.sign(L.classTeacher, ctx.sig.classTeacher(rows[0].sectionId))}${this.sign(L.head, ctx.sig.head)}<div class="sg muted">${esc(L.printed)}: ${esc(ctx.printed)}</div></div>
       </div>`;
     });
     return pages.join('');

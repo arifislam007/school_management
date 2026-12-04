@@ -1,6 +1,6 @@
 'use client';
 
-import { DeleteOutlined, EditOutlined, KeyOutlined, PlusOutlined } from '@ant-design/icons';
+import { DeleteOutlined, EditOutlined, KeyOutlined, PlusOutlined, SignatureOutlined } from '@ant-design/icons';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { adminResetPasswordSchema, type Paginated } from '@school/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -15,6 +15,7 @@ import { useAuth } from '@/lib/auth';
 import { applyServerErrors, Field } from '@/lib/form';
 import type { RoleRow, UserRow } from '@/lib/types';
 import { UserFormModal } from './user-form';
+import { SignatureBox } from '@/components/signature-box';
 
 function ResetPasswordModal({ user, onClose }: { user: UserRow | null; onClose: () => void }) {
   const t = useTranslations();
@@ -67,6 +68,7 @@ function UsersContent() {
   const [editing, setEditing] = useState<UserRow | null>(null);
   const [formOpen, setFormOpen] = useState(false);
   const [resetting, setResetting] = useState<UserRow | null>(null);
+  const [signing, setSigning] = useState<UserRow | null>(null);
 
   const users = useQuery({
     queryKey: ['users', query],
@@ -195,6 +197,11 @@ function UsersContent() {
                       <Button size="small" icon={<KeyOutlined />} onClick={() => setResetting(row)} />
                     </Tooltip>
                   )}
+                  {can('users:view') && (
+                    <Tooltip title={t('signature.userTitle')}>
+                      <Button size="small" type={row.hasSignature ? 'primary' : 'default'} ghost={row.hasSignature} icon={<SignatureOutlined />} onClick={() => setSigning(row)} />
+                    </Tooltip>
+                  )}
                   {can('users:delete') && row.id !== me?.id && (
                     <Popconfirm title={t('common.confirmDelete')} onConfirm={() => remove.mutate(row.id)}>
                       <Button size="small" danger icon={<DeleteOutlined />} />
@@ -208,6 +215,15 @@ function UsersContent() {
       </Card>
       <UserFormModal open={formOpen} user={editing} roles={roles.data ?? []} onClose={() => setFormOpen(false)} />
       <ResetPasswordModal user={resetting} onClose={() => setResetting(null)} />
+      <Modal open={Boolean(signing)} title={`${t('signature.userTitle')}: ${signing?.fullName ?? ''}`} footer={null} onCancel={() => setSigning(null)} destroyOnClose>
+        {signing && (
+          <SignatureBox
+            path={`/users/${signing.id}/signature`}
+            editable={can('users:update')}
+            onChange={() => void queryClient.invalidateQueries({ queryKey: ['users'] })}
+          />
+        )}
+      </Modal>
     </>
   );
 }
