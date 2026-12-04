@@ -272,7 +272,12 @@ The year selector at the top left must show the right year **before** you press 
    Class 1 → Classes 2–5). Check each copied class.
 5. Optional tabs:
    - **Exam routine:** date and time of each subject.
-   - **Admit card:** instructions, and switching on admit card downloads.
+   - **Admit card:** write the instructions printed on every card, then **print admit cards**:
+     choose a section (or none for the whole class), optionally one student, and the language.
+     A class or section PDF goes to **My downloads** (two cards per A4 page, with a cut line); one
+     student opens straight away. Each card shows the student's photo and details and the exam
+     routine for their subjects: only their own group's subjects and their chosen 4th subject.
+     Fill in the **Exam routine** tab first, or the cards list the subjects without dates.
 
 **For a Grand Final:** choose the Grand Final exam. A **Grand Final weights** tab appears. Add each
 exam with its percent (for example Half Yearly 40, Yearly 60). They must add up to **100%**.
@@ -319,7 +324,18 @@ teacher assignment.
    them and process again.
 3. Reports: result list, merit list, failed list, result at a glance, grading summary, subject
    grading, pass / fail summary, tabulation sheet, mark sheet per student, plus **Export Excel**.
-4. Switch on **Published** when final. With *Result published* switched on in SMS settings,
+4. **PDF (result cards and tabulation sheets).** The **Results** tab has a PDF bar:
+   - choose **Result cards** or **Tabulation sheet**, and the language (**English** / **বাংলা**);
+   - leave the student box empty for the **whole class**, or for the **section** chosen at the top;
+     that PDF is built in the background and appears in **My downloads**;
+   - pick **one student** to open their PDF straight away. Clicking a student also opens their
+     mark sheet, with a **Result card PDF** button.
+
+   Result cards are one A4 page per student: school logo and name, student details, marks by part,
+   grade, GP, GPA, positions in section and class, attendance and signature lines. Tabulation sheets
+   are landscape (Legal size when there are more than 10 subjects). PDFs of results that are not
+   published yet carry a **DRAFT** watermark.
+5. Switch on **Published** when final. With *Result published* switched on in SMS settings,
    guardians get the result SMS.
 
 For a **Grand Final**, process each source exam (for example Half Yearly and Yearly) **first**, then

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, UploadedFile, UseInterceptors } from '@nestjs/common';
+import { BadRequestException, Body, Controller, Delete, Get, HttpCode, Param, ParseUUIDPipe, Patch, Post, Put, Query, Res, StreamableFile, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ApiBearerAuth, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import {
@@ -18,12 +18,15 @@ import {
   weightsSchema,
   type AuthUser,
 } from '@school/shared';
+import type { Response } from 'express';
 import { z } from 'zod';
+import { examPdfSchema, type ExamPdfInput } from '@school/shared';
 import { CurrentUser, RequirePermissions } from '../../common/auth/decorators';
 import { ApiZodBody, ZodPipe } from '../../common/validation/zod';
 import { JobsService } from '../jobs/jobs.service';
 import { ExamSettingsService } from './exam-settings.service';
 import { MarksService } from './marks.service';
+import { EXAM_PDF_JOB, ExamPdfService } from './exam-pdf.service';
 import { EXAM_REPORT_JOB, ResultService } from './result.service';
 import { SpecialExamService } from './special-exam.service';
 
@@ -51,6 +54,7 @@ export class ExamController {
     private readonly marks: MarksService,
     private readonly results: ResultService,
     private readonly jobs: JobsService,
+    private readonly pdfs: ExamPdfService,
   ) {}
 
   // ---------------------------------------------------------------- short codes & grade scale (before :id routes)
@@ -106,6 +110,15 @@ export class ExamController {
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 2 * 1024 * 1024 } }))
   importFourth(@UploadedFile() file: Express.Multer.File | undefined, @Body(new ZodPipe(z.object({ academicYearId: uuid }))) body: { academicYearId: string }) {
     return this.settings.importFourthSubjects(body.academicYearId, file);
+  }
+
+  /** Result cards / tabulation for many students: built in the background, then in My downloads. */
+  @Post('pdf/export')
+  @RequirePermissions('exam:export')
+  @ApiZodBody(examPdfSchema)
+  exportPdf(@Body(new ZodPipe(examPdfSchema)) body: ExamPdfInput) {
+    const what = { 'result-cards': 'Result cards', tabulation: 'Tabulation sheet', 'admit-cards': 'Admit cards' }[body.kind];
+    return this.jobs.enqueue(EXAM_PDF_JOB, body as unknown as Record<string, unknown>, { title: `${what} (PDF)` });
   }
 
   @Post('reports/export')
@@ -230,6 +243,18 @@ export class ExamController {
   report(@Param('id', ParseUUIDPipe) id: string, @Param('type', new ZodPipe(z.enum(EXAM_REPORTS))) type: (typeof EXAM_REPORTS)[number], @Query(new ZodPipe(reportParams)) q: z.infer<typeof reportParams>) {
     return this.results.report(id, type, q);
   }
+  /** One student's result card or tabulation row as a PDF, straight away. */
+  @Get(':id/pdf')
+  @RequirePermissions('exam:view')
+  async pdf(@Param('id', ParseUUIDPipe) id: string, @Query() q: Record<string, string>, @Res({ passthrough: true }) res: Response) {
+    const input = examPdfSchema.safeParse({ ...q, examId: id });
+    if (!input.success) throw new BadRequestException(input.error.issues[0]?.message ?? 'Invalid request');
+    if (!input.data.studentId) throw new BadRequestException('Use Export PDF for a class or section');
+    const out = await this.pdfs.build(input.data);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(out.buffer, { type: 'application/pdf', disposition: `inline; filename="${encodeURIComponent(out.fileName)}"` });
+  }
+
   @Get(':id/publish')
   @RequirePermissions('exam:view')
   publishState(@Param('id', ParseUUIDPipe) id: string) {

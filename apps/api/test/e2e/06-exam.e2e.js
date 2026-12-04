@@ -106,6 +106,47 @@ module.exports = async function examSuite() {
   const ex = await call('POST', `/exams/reports/export?examId=${hy.id}`, { report: 'tabulation', params: { classId: c2.id } });
   check('exam report exports to Excel', (await waitJob(ex.data.id)).status === 'SUCCEEDED');
 
+  // ---------------- PDFs: result cards and tabulation sheets
+  const isPdf = (r) => r.status === 200 && Buffer.isBuffer(r.data) && r.data.subarray(0, 5).toString() === '%PDF-' && r.data.length > 5000;
+  const card = await call('GET', `/exams/${hy.id}/pdf?kind=result-cards&studentId=${st0.studentId}`);
+  check('one student result card opens as PDF', isPdf(card) && (card.headers.get('content-type') || '').includes('application/pdf'), `${card.status} ${String(card.data).slice(0, 120)}`);
+  check('result card in Bangla renders', isPdf(await call('GET', `/exams/${hy.id}/pdf?kind=result-cards&studentId=${st0.studentId}&lang=bn`)));
+  check('one student tabulation row renders', isPdf(await call('GET', `/exams/${hy.id}/pdf?kind=tabulation&studentId=${st0.studentId}`)));
+  check('direct PDF without a student is refused (use export)', (await call('GET', `/exams/${hy.id}/pdf?kind=tabulation&classId=${c2.id}`)).status === 400);
+  check('direct PDF needs a valid kind', (await call('GET', `/exams/${hy.id}/pdf?kind=passwords&studentId=${st0.studentId}`)).status === 400);
+  const unprocessed = await call('GET', `/exams/${yearly.id}/pdf?kind=result-cards&studentId=${st0.studentId}`);
+  check('PDF for an unprocessed exam explains why', unprocessed.status === 404 && /Process/.test(unprocessed.data.message));
+  for (const [label, body] of [
+    ['section result cards', { examId: hy.id, kind: 'result-cards', classId: c2.id, sectionId: s2A.id }],
+    ['class tabulation sheet', { examId: hy.id, kind: 'tabulation', classId: c2.id }],
+    ['section tabulation sheet in Bangla', { examId: hy.id, kind: 'tabulation', classId: c2.id, sectionId: s2A.id, lang: 'bn' }],
+  ]) {
+    const job = await call('POST', '/exams/pdf/export', body);
+    const done = await waitJob(job.data.id, 120_000);
+    const file = done.status === 'SUCCEEDED' ? await call('GET', `/jobs/${job.data.id}/download`) : { status: 0 };
+    check(`export ${label} as PDF (My downloads)`, done.status === 'SUCCEEDED' && isPdf(file), JSON.stringify(done).slice(0, 200));
+  }
+  // admit cards: with a routine for two subjects, for one student and for a section
+  const routineSave = await call('PUT', `/exams/${hy.id}/routine`, {
+    classId: c2.id,
+    items: [
+      { subjectId: bangla.subjectId, date: '2026-06-01', startTime: '10:00', endTime: '13:00', room: '101' },
+      { subjectId: english.subjectId, date: '2026-06-02', startTime: '10:00', endTime: '13:00' },
+    ],
+  });
+  check('exam routine is saved for admit cards', routineSave.status === 200, JSON.stringify(routineSave.data).slice(0, 200));
+  await call('PUT', `/exams/${hy.id}/admit`, { admitInstructions: 'Bring this card and a pen.', admitOpen: true });
+  check('one student admit card opens as PDF', isPdf(await call('GET', `/exams/${hy.id}/pdf?kind=admit-cards&studentId=${st0.studentId}`)));
+  check('admit card in Bangla renders', isPdf(await call('GET', `/exams/${hy.id}/pdf?kind=admit-cards&studentId=${st0.studentId}&lang=bn`)));
+  const admitJob = await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'admit-cards', classId: c2.id, sectionId: s2A.id });
+  const admitDone = await waitJob(admitJob.data.id, 120_000);
+  check('section admit cards export as PDF', admitDone.status === 'SUCCEEDED' && admitDone.result?.students > 0 && isPdf(await call('GET', `/jobs/${admitJob.data.id}/download`)), JSON.stringify(admitDone).slice(0, 200));
+  const noStudents = await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'admit-cards', classId: c2.id, sectionId: sec(3, 'A').id });
+  const noStudentsDone = await waitJob(noStudents.data.id, 60_000);
+  check('admit cards for a section of another class fail clearly', noStudentsDone.status === 'FAILED' && /No students/.test(noStudentsDone.error || ''), JSON.stringify(noStudentsDone).slice(0, 200));
+  check('PDF export needs a class or student',(await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'tabulation' })).status === 400);
+  check('subject teacher cannot export class PDFs', (await call('POST', '/exams/pdf/export', { examId: hy.id, kind: 'tabulation', classId: c2.id }, { token: subjT.token })).status === 403);
+
   // ---------------- publishing + result SMS
   check('cannot publish an unprocessed class', (await call('PUT', `/exams/${hy.id}/publish`, { classId: cls(3).id, isPublished: true })).status === 400);
   await call('PUT', '/sms/events', { result_published: { enabled: true, body: '{name}: GPA {gpa} in {exam}' } });

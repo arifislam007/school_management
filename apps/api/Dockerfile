@@ -24,7 +24,12 @@ RUN pnpm --filter @school/shared build && pnpm --filter @school/api build
 
 # ---------- runtime ----------
 FROM base AS runtime
-ENV NODE_ENV=production
+# Chromium renders the printable PDFs (result cards, tabulation sheets); Noto fonts cover Bangla.
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends chromium fonts-noto-core fonts-noto-ui-core \
+  && rm -rf /var/lib/apt/lists/*
+ENV NODE_ENV=production \
+    PDF_CHROMIUM_PATH=/usr/bin/chromium
 COPY --from=build /app /app
 WORKDIR /app/apps/api
 RUN mkdir -p storage && chown -R node:node storage \

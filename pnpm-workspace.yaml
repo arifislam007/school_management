@@ -1,3 +1,11 @@
 packages:
   - "apps/*"
   - "packages/*"
+
+# @hookform/resolvers imports zod without declaring it, so it would pick up whichever zod
+# pnpm hoists. puppeteer-core brings zod 4 (via chromium-bidi); pin the resolver to the
+# app's own zod 3 so form validation types stay correct.
+packageExtensions:
+  "@hookform/resolvers@3":
+    peerDependencies:
+      zod: "^3.24.1"

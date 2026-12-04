@@ -159,3 +159,25 @@ export interface ResultPublishedEvent {
   examId: string;
   classId: string;
 }
+
+// ---------------------------------------------------------------- printable PDFs
+
+export const PDF_LANGS = ['en', 'bn'] as const;
+export type PdfLang = (typeof PDF_LANGS)[number];
+export const EXAM_PDF_KINDS = ['result-cards', 'tabulation', 'admit-cards'] as const;
+
+/**
+ * Result cards or a tabulation sheet. Scope: a whole class, one section, or one student
+ * (the student's class and section are found from the result).
+ */
+export const examPdfSchema = z
+  .object({
+    examId: z.string().uuid(),
+    kind: z.enum(EXAM_PDF_KINDS),
+    classId: z.string().uuid().optional(),
+    sectionId: z.string().uuid().optional(),
+    studentId: z.string().uuid().optional(),
+    lang: z.enum(PDF_LANGS).default('en'),
+  })
+  .refine((v) => v.classId || v.studentId, { path: ['classId'], message: 'Choose a class or a student' });
+export type ExamPdfInput = z.output<typeof examPdfSchema>;

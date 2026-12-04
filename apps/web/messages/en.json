@@ -744,7 +744,19 @@
     "partCode": "Part",
     "partTotal": "Total",
     "partPass": "Pass mark",
-    "partCounts": "Counts %"
+    "partCounts": "Counts %",
+    "pdfResultCards": "Result cards (PDF)",
+    "pdfTabulation": "Tabulation sheet (PDF)",
+    "pdfWholeClass": "Whole class (or pick a student)",
+    "pdfWholeSection": "Whole section (or pick a student)",
+    "pdfOpen": "Open PDF",
+    "pdfExport": "Export PDF",
+    "pdfResultCard": "Result card PDF",
+    "admitPrint": "Print admit cards",
+    "admitPrintHelp": "Leave section and student empty for the whole class. The class, section or class PDF goes to My downloads; one student opens straight away. The card shows the exam routine for the class (or its subjects if there is no routine yet) and the instructions below.",
+    "admitAllSections": "All sections",
+    "admitAllStudents": "All students (or pick one)",
+    "admitChooseClass": "Choose a class at the top to print its admit cards."
   },
   "admission": {
     "title": "Online Admission",

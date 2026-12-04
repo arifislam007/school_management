@@ -6,6 +6,7 @@ import { AuditService } from './audit/audit.service';
 import { AuthUserLoader } from './auth/auth-user.loader';
 import { JwtAuthGuard } from './auth/jwt-auth.guard';
 import { PermissionsGuard } from './auth/permissions.guard';
+import { PdfService } from './pdf/pdf.service';
 import { StorageService } from './storage/storage.service';
 
 @Global()
@@ -23,7 +24,7 @@ import { StorageService } from './storage/storage.service';
       }),
     }),
   ],
-  providers: [AuditService, AuthUserLoader, StorageService, JwtAuthGuard, PermissionsGuard],
-  exports: [AuditService, AuthUserLoader, StorageService, JwtAuthGuard, PermissionsGuard],
+  providers: [AuditService, AuthUserLoader, StorageService, PdfService, JwtAuthGuard, PermissionsGuard],
+  exports: [AuditService, AuthUserLoader, StorageService, PdfService, JwtAuthGuard, PermissionsGuard],
 })
 export class CommonModule {}

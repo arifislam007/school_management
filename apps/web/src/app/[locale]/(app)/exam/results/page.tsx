@@ -1,13 +1,13 @@
 'use client';
 
-import { CalculatorOutlined, DownloadOutlined } from '@ant-design/icons';
+import { CalculatorOutlined, DownloadOutlined, FilePdfOutlined } from '@ant-design/icons';
 import { EXAM_REPORTS, type ExamReport } from '@school/shared';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Descriptions, Empty, Modal, Select, Space, Switch, Table, Tabs, Tag, Typography } from 'antd';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useState } from 'react';
 import { PageHeader, RequirePermission } from '@/components/guard';
-import { api } from '@/lib/api';
+import { api, apiBlob } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ExamPicker, type ExamPick } from '@/lib/exam';
 import { useJobStartedNotice } from '@/lib/jobs';
@@ -19,11 +19,82 @@ interface ReportTable {
   rows: Record<string, unknown>[];
 }
 
+/** Opens one student's PDF (result card or tabulation row) in a new tab. */
+async function openStudentPdf(examId: string, studentId: string, kind: 'result-cards' | 'tabulation', lang: string) {
+  const blob = await apiBlob(`/exams/${examId}/pdf?kind=${kind}&studentId=${studentId}&lang=${lang}`);
+  window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+}
+
+/** Result cards / tabulation sheet as PDF: one student opens at once, a section or class goes to My downloads. */
+function PdfBar({ pick, students }: { pick: ExamPick; students: { studentId: string; roll: number; name: string; section: string }[] }) {
+  const t = useTranslations('exam');
+  const locale = useLocale();
+  const { can } = useAuth();
+  const { message } = App.useApp();
+  const notify = useJobStartedNotice();
+  const [kind, setKind] = useState<'result-cards' | 'tabulation'>('result-cards');
+  const [studentId, setStudentId] = useState<string>();
+  const [lang, setLang] = useState(locale === 'bn' ? 'bn' : 'en');
+  const [busy, setBusy] = useState(false);
+  const run = async () => {
+    setBusy(true);
+    try {
+      if (studentId) await openStudentPdf(pick.examId!, studentId, kind, lang);
+      else {
+        await api('/exams/pdf/export', { method: 'POST', body: { examId: pick.examId, kind, classId: pick.classId, sectionId: pick.sectionId, lang } });
+        notify();
+      }
+    } catch (e) {
+      message.error((e as Error).message, 8);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const allowed = studentId ? can('exam:view') : can('exam:export');
+  return (
+    <Space wrap style={{ marginBottom: 16, padding: 8, background: '#f6f8f8', borderRadius: 6 }}>
+      <FilePdfOutlined style={{ color: '#b91c1c' }} />
+      <Select style={{ width: 170 }} value={kind} onChange={setKind} options={[{ value: 'result-cards', label: t('pdfResultCards') }, { value: 'tabulation', label: t('pdfTabulation') }]} />
+      <Select
+        allowClear
+        showSearch
+        optionFilterProp="label"
+        style={{ width: 240 }}
+        placeholder={pick.sectionId ? t('pdfWholeSection') : t('pdfWholeClass')}
+        value={studentId}
+        onChange={setStudentId}
+        options={students.map((s) => ({ value: s.studentId, label: `${s.section} · ${s.roll} · ${s.name}` }))}
+      />
+      <Select style={{ width: 110 }} value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }]} />
+      <Button type="primary" ghost icon={<FilePdfOutlined />} loading={busy} disabled={!allowed} onClick={run}>{studentId ? t('pdfOpen') : t('pdfExport')}</Button>
+    </Space>
+  );
+}
+
 function MarkSheet({ examId, studentId, onClose }: { examId: string; studentId?: string; onClose: () => void }) {
   const t = useTranslations('exam');
+  const locale = useLocale();
+  const { message } = App.useApp();
   const { data } = useQuery({ queryKey: ['exam', 'marksheet', examId, studentId], queryFn: () => api<any>(`/exams/${examId}/results/${studentId}`), enabled: Boolean(studentId) });
+  const [busy, setBusy] = useState(false);
+  const pdf = async () => {
+    setBusy(true);
+    try {
+      await openStudentPdf(examId, studentId!, 'result-cards', locale === 'bn' ? 'bn' : 'en');
+    } catch (e) {
+      message.error((e as Error).message, 8);
+    } finally {
+      setBusy(false);
+    }
+  };
   return (
-    <Modal open={Boolean(studentId)} onCancel={onClose} footer={null} width={820} title={t('markSheet')}>
+    <Modal
+      open={Boolean(studentId)}
+      onCancel={onClose}
+      footer={<Button type="primary" icon={<FilePdfOutlined />} loading={busy} onClick={pdf}>{t('pdfResultCard')}</Button>}
+      width={820}
+      title={t('markSheet')}
+    >
       {data && (
         <Space direction="vertical" style={{ width: '100%' }}>
           <div style={{ textAlign: 'center' }}>
@@ -102,6 +173,7 @@ function ResultsTab({ pick }: { pick: ExamPick }) {
           </Space>
         )}
       </Space>
+      {results.data && results.data.length > 0 && <PdfBar pick={pick} students={results.data} />}
       {results.data && !results.data.length ? (
         <Empty description={t('notProcessed')} />
       ) : (

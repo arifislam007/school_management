@@ -1,16 +1,17 @@
 'use client';
 
-import { CopyOutlined, DeleteOutlined, PlusOutlined } from '@ant-design/icons';
+import { CopyOutlined, DeleteOutlined, PlusOutlined, PrinterOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Checkbox, DatePicker, Empty, Form, Input, InputNumber, Modal, Select, Space, Switch, Table, Tabs, Tag, TimePicker, Typography } from 'antd';
 import dayjs from 'dayjs';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { PageHeader, RequirePermission } from '@/components/guard';
 import { useAcademicOptions, useLocalName } from '@/lib/academic';
-import { api, ApiError } from '@/lib/api';
+import { api, apiBlob, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { ExamPicker, useExams, type ExamPick } from '@/lib/exam';
+import { useJobStartedNotice } from '@/lib/jobs';
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
 interface Part {
@@ -224,6 +225,69 @@ function RoutineTab({ examId, classId, subjects }: { examId: string; classId: st
   );
 }
 
+/** Prints admit cards: a whole class, one section, or one student. */
+function AdmitPrint({ examId, yearId, classId }: { examId: string; yearId?: string; classId?: string }) {
+  const t = useTranslations('exam');
+  const locale = useLocale();
+  const { can } = useAuth();
+  const { message } = App.useApp();
+  const notify = useJobStartedNotice();
+  const { data: opts } = useAcademicOptions();
+  const [sectionId, setSectionId] = useState<string>();
+  const [studentId, setStudentId] = useState<string>();
+  const [lang, setLang] = useState(locale === 'bn' ? 'bn' : 'en');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    setSectionId(undefined);
+    setStudentId(undefined);
+  }, [classId]);
+  const students = useQuery({
+    queryKey: ['students', 'admit', yearId, classId, sectionId],
+    queryFn: () => api<{ items: { id: string; name: string; enrollment: { roll: number; section: { name: string } } }[] }>('/students', { query: { academicYearId: yearId, classId, sectionId, pageSize: 200, isActive: true } }),
+    enabled: Boolean(classId && can('students:view')),
+  });
+  if (!classId) return <Alert type="info" showIcon message={t('admitChooseClass')} />;
+  const run = async () => {
+    setBusy(true);
+    try {
+      if (studentId) {
+        const blob = await apiBlob(`/exams/${examId}/pdf?kind=admit-cards&studentId=${studentId}&lang=${lang}`);
+        window.open(URL.createObjectURL(blob), '_blank', 'noopener');
+      } else {
+        await api('/exams/pdf/export', { method: 'POST', body: { examId, kind: 'admit-cards', classId, sectionId, lang } });
+        notify();
+      }
+    } catch (e) {
+      message.error((e as Error).message, 8);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Space direction="vertical" style={{ width: '100%' }}>
+      <Typography.Title level={5} style={{ margin: 0 }}>{t('admitPrint')}</Typography.Title>
+      <Typography.Text type="secondary">{t('admitPrintHelp')}</Typography.Text>
+      <Space wrap>
+        <Select allowClear style={{ width: 220 }} placeholder={t('admitAllSections')} value={sectionId} onChange={(v) => { setSectionId(v); setStudentId(undefined); }} options={opts?.sections.filter((s) => s.classId === classId).map((s) => ({ value: s.id, label: s.label }))} />
+        <Select
+          allowClear
+          showSearch
+          optionFilterProp="label"
+          style={{ width: 260 }}
+          placeholder={t('admitAllStudents')}
+          value={studentId}
+          onChange={setStudentId}
+          options={students.data?.items.map((s) => ({ value: s.id, label: `${s.enrollment.section.name} · ${s.enrollment.roll} · ${s.name}` }))}
+        />
+        <Select style={{ width: 110 }} value={lang} onChange={setLang} options={[{ value: 'en', label: 'English' }, { value: 'bn', label: 'বাংলা' }]} />
+        <Button type="primary" icon={<PrinterOutlined />} loading={busy} disabled={studentId ? !can('exam:view') : !can('exam:export')} onClick={run}>
+          {studentId ? t('pdfOpen') : t('pdfExport')}
+        </Button>
+      </Space>
+    </Space>
+  );
+}
+
 function AdmitTab({ examId }: { examId: string }) {
   const t = useTranslations('exam');
   const tc = useTranslations('common');
@@ -275,7 +339,12 @@ export default function ExamConfigPage() {
               ...(pick.classId && exam?.kind !== 'GRAND_FINAL' ? [{ key: 'subjects', label: t('parts'), children: <SubjectsTab pick={{ ...pick, examId: pick.examId, classId: pick.classId }} /> }] : []),
               ...(exam?.kind === 'GRAND_FINAL' ? [{ key: 'weights', label: t('weights'), children: <WeightsTab examId={pick.examId} yearId={pick.yearId} /> }] : []),
               ...(pick.classId && exam?.kind !== 'GRAND_FINAL' ? [{ key: 'routine', label: t('routine'), children: <RoutineTab examId={pick.examId} classId={pick.classId} subjects={cfg?.subjects ?? []} /> }] : []),
-              { key: 'admit', label: t('admit'), children: <AdmitTab examId={pick.examId} /> },
+              { key: 'admit', label: t('admit'), children: (
+                  <Space direction="vertical" size="large" style={{ width: '100%' }}>
+                    <AdmitPrint examId={pick.examId} yearId={pick.yearId} classId={pick.classId} />
+                    <AdmitTab examId={pick.examId} />
+                  </Space>
+                ) },
             ]}
           />
           {!pick.classId && exam?.kind !== 'GRAND_FINAL' && <Alert type="info" showIcon message={t('chooseClassHelp')} style={{ marginTop: 16 }} />}
