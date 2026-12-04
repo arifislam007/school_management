@@ -738,7 +738,13 @@
     "special": "Special Exams",
     "fullMarkField": "Full mark",
     "passMarkField": "Pass mark",
-    "examDate": "Date"
+    "examDate": "Date",
+    "chooseClassHelp": "Now choose a class. Its subjects appear here: tick Include for each subject in this exam, check the marks, then press Save.",
+    "chooseExamHelp": "Choose the year and the exam above. No exam in the list? Create it first in Exams & Settings.",
+    "partCode": "Part",
+    "partTotal": "Total",
+    "partPass": "Pass mark",
+    "partCounts": "Counts %"
   },
   "admission": {
     "title": "Online Admission",

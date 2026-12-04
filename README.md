@@ -248,6 +248,9 @@ You must set a new password right away.
 | `web` | Next.js server. |
 | `nginx` | **The only port published to the host** (`APP_PORT`, all network interfaces). `/api/*` goes to the API, everything else to the web app. |
 
+**Setting up the school:** follow [docs/SETUP-GUIDE.md](docs/SETUP-GUIDE.md), the step-by-step guide from first login to
+published exam results.
+
 Public pages (no login): `/bn/admission`, `/bn/admission/status` and `/bn/notices`. They are linked
 from the login page.
 

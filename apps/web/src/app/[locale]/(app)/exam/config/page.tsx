@@ -113,6 +113,14 @@ function SubjectsTab({ pick }: { pick: Required<Pick<ExamPick, 'examId' | 'class
             render: (_, r, i) =>
               r.included && (
                 <Space direction="vertical" size={4}>
+                  {r.parts.length > 0 && (
+                    <Space size={4} style={{ fontSize: 11, color: '#888' }}>
+                      <span style={{ width: 80, display: 'inline-block' }}>{t('partCode')}</span>
+                      <span style={{ width: 70, display: 'inline-block' }}>{t('partTotal')}</span>
+                      <span style={{ width: 70, display: 'inline-block' }}>{t('partPass')}</span>
+                      <span style={{ width: 70, display: 'inline-block' }}>{t('partCounts')}</span>
+                    </Space>
+                  )}
                   {r.parts.map((p, k) => (
                     <Space key={k} size={4}>
                       <Select size="small" disabled={!editable} style={{ width: 80 }} value={p.shortCodeId} onChange={(v) => setPart(i, k, { shortCodeId: v })} options={data?.shortCodes.map((c) => ({ value: c.id, label: c.code }))} />
@@ -270,9 +278,10 @@ export default function ExamConfigPage() {
               { key: 'admit', label: t('admit'), children: <AdmitTab examId={pick.examId} /> },
             ]}
           />
-          {!pick.classId && exam?.kind !== 'GRAND_FINAL' && <Alert type="info" showIcon message={t('class')} style={{ marginTop: 16 }} />}
+          {!pick.classId && exam?.kind !== 'GRAND_FINAL' && <Alert type="info" showIcon message={t('chooseClassHelp')} style={{ marginTop: 16 }} />}
         </Card>
       )}
+      {!pick.examId && <Alert type="info" showIcon message={t('chooseExamHelp')} />}
     </RequirePermission>
   );
 }
