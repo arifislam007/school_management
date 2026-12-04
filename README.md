@@ -264,10 +264,10 @@ docker compose start               # start again
 docker compose up -d --build       # rebuild after updating the code
 ```
 
-**Sample data.** The Docker build never adds sample data: a new install starts with only the
-institute, the roles and the first SuperAdmin. For local development (`pnpm dev`),
-`SEED_SAMPLE_DATA=true` gives a school with no academic years sample years 2022–2026, 9 classes,
-18 sections, groups, subjects, 50 students and sample exams.
+**Starting data.** A new Docker install comes with an academic setup ready to edit: years
+2022–2026, 9 classes, 18 sections, 3 groups, subjects and 7 exams with mark settings. It has **no
+students** and no test SMS credits. For local development (`pnpm dev`), `SEED_SAMPLE_DATA=true`
+adds the same setup plus 50 sample students. Both only run for a school with no academic years.
 
 **Backups.** Dump the database and copy the `uploads` volume:
 
@@ -295,7 +295,7 @@ All settings are in `.env` (copy from `.env.example`).
 | `RATE_LIMIT_PER_MINUTE` | Requests per minute per IP address (default 300). Login and public forms have stricter limits of their own. |
 | `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | The first SuperAdmin account. |
 | `SEED_INSTITUTE_NAME`, `SEED_INSTITUTE_EIIN` | The school created on first start. |
-| `SEED_SAMPLE_DATA` | Add sample data to an empty school. Local development only; ignored by the Docker build. |
+| `SEED_SAMPLE_DATA` | Local development only: add 50 sample students along with the academic setup. Ignored by the Docker build. |
 | `DATA_ENCRYPTION_KEY` | Optional key for encrypting SMS gateway credentials. If it is not set, a key is derived from the JWT secret. |
 | `PAYMENTS_MOCK_ENABLED` | The test payment page. **Set to `false` on a live server.** |
 | `PAYMENT_WEBHOOK_SECRET` | Signs test payment callbacks. If it is not set, the JWT secret is used. |

@@ -74,6 +74,11 @@ Create all teachers now: step 6 needs them.
 
 **Academic Setup** has one tab for each list. Fill them **from left to right**.
 
+> **A new install is already filled in:** years 2022–2026 (2026 current), Morning and Day shifts,
+> 3 groups, 3 student categories, Class 1–9 with sections A and B, the usual subjects for each class,
+> and 7 exams for 2026 (Half Yearly and Yearly with marks set to CQ 70 + MCQ 30). Check each tab and
+> change, add or delete what does not match your school. There are no students: add them in step 5.
+
 | Tab | What to enter | Example |
 |---|---|---|
 | **Academic Years** | Name, start and end date. Tick **Current year** on the running year (only one can be current). | `2026`, 01 Jan 2026 – 31 Dec 2026, current |
@@ -125,8 +130,8 @@ Import from Sheba Shikkha exports, one list at a time, in the order the wizard s
 After registering, open a student from **Students › Student List** to add the photo, date of
 birth, addresses and guardian details.
 
-> **No sample data on the server:** the Docker install starts empty (institute, roles and the
-> first SuperAdmin only), so everything you see is your own data.
+> **No sample students on the server:** the Docker install comes with years, classes, sections,
+> groups, subjects and exams ready to edit, but no students. Every student you see is real.
 
 ---
 

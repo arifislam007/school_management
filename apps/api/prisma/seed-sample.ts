@@ -1,6 +1,8 @@
 /**
- * Sample academic data for trying the system out. Runs only when SEED_SAMPLE_DATA=true
- * and the institute has no academic years yet, so it never mixes into real data.
+ * Starting academic setup: years, shifts, groups, categories, classes, sections, subjects and
+ * exams with mark settings. With `students: true` it also adds 50 sample students and 1000 test
+ * SMS credits, which is for development and tests only. Runs only when the institute has no
+ * academic years yet, so it never touches a school that is already set up.
  */
 import type { PrismaClient, Religion, SubjectType } from '@prisma/client';
 
@@ -73,9 +75,9 @@ function religionFor(name: string): Religion {
   return 'ISLAM';
 }
 
-export async function seedSampleAcademic(prisma: PrismaClient, instituteId: string): Promise<void> {
+export async function seedSampleAcademic(prisma: PrismaClient, instituteId: string, opts: { students: boolean }): Promise<void> {
   if (await prisma.academicYear.count({ where: { instituteId } })) {
-    console.warn('  sample data skipped: academic years already exist');
+    console.warn('  academic setup skipped: academic years already exist');
     return;
   }
   const t = { instituteId };
@@ -131,7 +133,28 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
     }
   }
 
-  // 50 students spread over the sections of the current year, alternating boys and girls.
+  if (opts.students) await seedSampleStudents(prisma, instituteId, year, morning.id, sections, groups, categories);
+  await seedExams(prisma, instituteId, year.id);
+
+  if (opts.students) {
+    await prisma.smsLedger.create({ data: { ...t, type: 'GENERAL', delta: 1000, reason: 'Sample credit for testing' } });
+    console.warn('  created sample data: 5 years, 9 classes, 18 sections, 3 groups, subjects, 7 exams, 50 students, 1000 test SMS credits');
+  } else {
+    console.warn('  created academic setup: 5 years, 9 classes, 18 sections, 3 groups, subjects, 7 exams (no students)');
+  }
+}
+
+/** 50 students spread over the sections of the current year, alternating boys and girls. */
+async function seedSampleStudents(
+  prisma: PrismaClient,
+  instituteId: string,
+  year: { id: string; name: string },
+  shiftId: string,
+  sections: { id: string; classId: string; classNo: number; hasGroups: boolean }[],
+  groups: Record<string, string>,
+  categories: { id: string }[],
+): Promise<void> {
+  const t = { instituteId };
   const yy = year.name.slice(-2);
   const counters = new Map<number, number>();
   for (let i = 0; i < 50; i++) {
@@ -161,7 +184,7 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
             ...t,
             academicYearId: year.id,
             classId: section.classId,
-            shiftId: morning.id,
+            shiftId,
             sectionId: section.id,
             groupId,
             categoryId: categories[i % 10 === 0 ? 1 : 0].id,
@@ -174,7 +197,11 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
   for (const [classNo, last] of counters) {
     await prisma.idSequence.create({ data: { ...t, prefix: `${yy}${String(classNo).padStart(2, '0')}`, lastValue: last } });
   }
-  // The 7 exams of the current year. Every subject: CQ 70 (pass 23) + MCQ 30 (pass 10).
+}
+
+/** The 7 exams of the current year. Every subject: CQ 70 (pass 23) + MCQ 30 (pass 10). */
+async function seedExams(prisma: PrismaClient, instituteId: string, academicYearId: string): Promise<void> {
+  const t = { instituteId };
   const codes = await prisma.shortCode.findMany({ where: { instituteId } });
   const cq = codes.find((c) => c.code === 'CQ');
   const mcq = codes.find((c) => c.code === 'MCQ');
@@ -189,7 +216,7 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
   ];
   const exams: Record<string, string> = {};
   for (const [i, [name, kind]] of examDefs.entries()) {
-    exams[name] = (await prisma.exam.create({ data: { ...t, academicYearId: year.id, name, kind, serial: i + 1 } })).id;
+    exams[name] = (await prisma.exam.create({ data: { ...t, academicYearId, name, kind, serial: i + 1 } })).id;
   }
   if (cq && mcq) {
     const subjects = await prisma.subject.findMany({ where: { instituteId } });
@@ -211,7 +238,4 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
       ],
     });
   }
-
-  await prisma.smsLedger.create({ data: { ...t, type: 'GENERAL', delta: 1000, reason: 'Sample credit for testing' } });
-  console.warn('  created sample data: 5 years, 9 classes, 18 sections, 3 groups, subjects, 50 students, 7 exams, 1000 test SMS credits');
 }

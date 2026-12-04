@@ -35,7 +35,7 @@ services:
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}?schema=public
       STORAGE_DIR: /app/apps/api/storage
       SEED_SAMPLE_DATA: ${SEED_SAMPLE_DATA:-false}
-      # Only the throwaway e2e stack sets this; production never gets sample data.
+      # Only the throwaway e2e stack sets this; production never gets sample students.
       ALLOW_SAMPLE_DATA_IN_PRODUCTION: ${ALLOW_SAMPLE_DATA_IN_PRODUCTION:-false}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-Admin@12345}
       COOKIE_SECURE: ${COOKIE_SECURE:-false}

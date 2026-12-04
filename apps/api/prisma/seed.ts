@@ -5,9 +5,10 @@
  *    their defaults only when first created (later edits made in the UI are kept)
  *  - one SuperAdmin user (must change password on first login)
  *
- * With SEED_SAMPLE_DATA=true, also adds sample academic data (see seed-sample.ts), but only in
- * local development. The Docker image runs with NODE_ENV=production and never adds sample data,
- * except for the throwaway e2e stack, which sets ALLOW_SAMPLE_DATA_IN_PRODUCTION=true.
+ * Academic setup (see seed-sample.ts), only for a school with no academic years yet:
+ *  - production (Docker): years, classes, sections, groups, subjects and exams, but no students
+ *  - local development with SEED_SAMPLE_DATA=true: the same plus 50 sample students
+ *  - the throwaway e2e stack sets ALLOW_SAMPLE_DATA_IN_PRODUCTION=true to get the students too
  */
 import { PrismaClient } from '@prisma/client';
 import { ALL_PERMISSIONS, DEFAULT_ROLE_PERMISSIONS, PERMISSIONS_ADDED_LATER, SystemRole } from '@school/shared';
@@ -136,14 +137,11 @@ async function main() {
   const roles = await seedRoles(institute.id);
   await seedAdmin(institute.id, roles[SystemRole.SuperAdmin]);
   await seedExamDefaults(institute.id);
-  if (process.env.SEED_SAMPLE_DATA === 'true') {
-    const production = process.env.NODE_ENV === 'production';
-    if (production && process.env.ALLOW_SAMPLE_DATA_IN_PRODUCTION !== 'true') {
-      console.warn('SEED_SAMPLE_DATA is ignored in production: no sample data added.');
-    } else {
-      await seedSampleAcademic(prisma, institute.id);
-    }
-  }
+  const production = process.env.NODE_ENV === 'production';
+  const sampleStudents = production
+    ? process.env.ALLOW_SAMPLE_DATA_IN_PRODUCTION === 'true'
+    : process.env.SEED_SAMPLE_DATA === 'true';
+  if (production || sampleStudents) await seedSampleAcademic(prisma, institute.id, { students: sampleStudents });
   console.warn('Seed complete.');
 }
 
