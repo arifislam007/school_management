@@ -9,7 +9,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const env = { ...process.env, APP_PORT: '8090', POSTGRES_PORT: '5433', SEED_SAMPLE_DATA: 'true', SEED_ADMIN_PASSWORD: 'Admin@12345', COOKIE_SECURE: 'false', RATE_LIMIT_PER_MINUTE: '20000' };
+const env = { ...process.env, APP_PORT: '8090', POSTGRES_PORT: '5433', SEED_SAMPLE_DATA: 'true', ALLOW_SAMPLE_DATA_IN_PRODUCTION: 'true', SEED_ADMIN_PASSWORD: 'Admin@12345', COOKIE_SECURE: 'false', RATE_LIMIT_PER_MINUTE: '20000' };
 const compose = ['compose', '-p', 'puspokoli-e2e', '-f', 'infra/docker-compose.yml', '--env-file', '.env'];
 const run = (cmd, args, opts = {}) => spawnSync(cmd, args, { cwd: root, env, stdio: 'inherit', shell: process.platform === 'win32', ...opts });
 

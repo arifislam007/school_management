@@ -125,8 +125,8 @@ Import from Sheba Shikkha exports, one list at a time, in the order the wizard s
 After registering, open a student from **Students › Student List** to add the photo, date of
 birth, addresses and guardian details.
 
-> **Before real data:** if `SEED_SAMPLE_DATA=true` created sample students, delete them or start
-> from a fresh database. Sample data must not be mixed with real data.
+> **No sample data on the server:** the Docker install starts empty (institute, roles and the
+> first SuperAdmin only), so everything you see is your own data.
 
 ---
 

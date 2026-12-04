@@ -264,9 +264,10 @@ docker compose start               # start again
 docker compose up -d --build       # rebuild after updating the code
 ```
 
-**Sample data.** With `SEED_SAMPLE_DATA=true`, a school with no academic years gets sample years
-2022–2026, 9 classes, 18 sections, groups, subjects, 50 students and sample exams. **Set it to
-`false` before entering or importing real data** on a fresh install.
+**Sample data.** The Docker build never adds sample data: a new install starts with only the
+institute, the roles and the first SuperAdmin. For local development (`pnpm dev`),
+`SEED_SAMPLE_DATA=true` gives a school with no academic years sample years 2022–2026, 9 classes,
+18 sections, groups, subjects, 50 students and sample exams.
 
 **Backups.** Dump the database and copy the `uploads` volume:
 
@@ -294,7 +295,7 @@ All settings are in `.env` (copy from `.env.example`).
 | `RATE_LIMIT_PER_MINUTE` | Requests per minute per IP address (default 300). Login and public forms have stricter limits of their own. |
 | `SEED_ADMIN_USERNAME`, `SEED_ADMIN_PASSWORD` | The first SuperAdmin account. |
 | `SEED_INSTITUTE_NAME`, `SEED_INSTITUTE_EIIN` | The school created on first start. |
-| `SEED_SAMPLE_DATA` | Add sample data to an empty school (`false` for real use). |
+| `SEED_SAMPLE_DATA` | Add sample data to an empty school. Local development only; ignored by the Docker build. |
 | `DATA_ENCRYPTION_KEY` | Optional key for encrypting SMS gateway credentials. If it is not set, a key is derived from the JWT secret. |
 | `PAYMENTS_MOCK_ENABLED` | The test payment page. **Set to `false` on a live server.** |
 | `PAYMENT_WEBHOOK_SECRET` | Signs test payment callbacks. If it is not set, the JWT secret is used. |
@@ -385,7 +386,7 @@ Last full run: **329 end-to-end checks and 56 unit tests, all passing.**
 - **Headers.** Helmet security headers on the API, `nosniff` / frame / referrer headers from nginx, and the
   database is not reachable from outside.
 
-Before going live: change every secret in `.env`, set `SEED_SAMPLE_DATA=false`,
+Before going live: change every secret in `.env`, set
 `PAYMENTS_MOCK_ENABLED=false` and `COOKIE_SECURE=true` (with HTTPS), and plan regular backups.
 
 ---
