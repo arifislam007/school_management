@@ -1,6 +1,6 @@
 'use client';
 
-import { DeleteOutlined, DownloadOutlined, EyeOutlined, FileExcelOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EyeOutlined, FileExcelOutlined, IdcardOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined } from '@ant-design/icons';
 import { GENDERS, type Paginated } from '@school/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
@@ -12,6 +12,7 @@ import { currentYearId, StudentPhoto, useAcademicOptions, useLocalName } from '@
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useJobStartedNotice } from '@/lib/jobs';
+import { IdCardModal, type IdCardScope } from './id-card-modal';
 import type { StudentListRow } from './types';
 
 interface Filters {
@@ -38,6 +39,8 @@ function StudentsContent() {
   const { data: opts } = useAcademicOptions();
   const [q, setQ] = useState<Filters>({ page: 1, pageSize: 25, isActive: 'true' });
   const notifyJob = useJobStartedNotice();
+  const [selected, setSelected] = useState<string[]>([]);
+  const [cardScope, setCardScope] = useState<IdCardScope | null>(null);
   const exportList = useMutation({
     mutationFn: () => {
       const { page: _p, pageSize: _s, ...filters } = q;
@@ -59,7 +62,18 @@ function StudentsContent() {
     placeholderData: keepPreviousData,
   });
 
-  const set = (patch: Partial<Filters>) => setQ((cur) => ({ ...cur, ...patch, page: 1 }));
+  const set = (patch: Partial<Filters>) => {
+    setQ((cur) => ({ ...cur, ...patch, page: 1 }));
+    setSelected([]);
+  };
+  const openIdCards = () => {
+    const { page: _p, pageSize: _s, ...filters } = q;
+    setCardScope(
+      selected.length
+        ? { kind: 'selected', studentIds: selected, academicYearId: q.academicYearId }
+        : { kind: 'filters', filters, total: students.data?.total ?? 0, firstStudentId: students.data?.items[0]?.id },
+    );
+  };
   const refresh = () => void queryClient.invalidateQueries({ queryKey: ['students'] });
 
   const status = useMutation({
@@ -93,6 +107,11 @@ function StudentsContent() {
         extra={
           (
             <Space wrap>
+              {can('students:export') && (
+                <Button icon={<IdcardOutlined />} onClick={openIdCards} disabled={!students.data?.total}>
+                  {selected.length ? ts('idCardsSelected', { count: selected.length }) : ts('idCards')}
+                </Button>
+              )}
               {can('students:export') && (
                 <Button icon={<DownloadOutlined />} loading={exportList.isPending} onClick={() => exportList.mutate()}>
                   {ts('export')}
@@ -168,6 +187,7 @@ function StudentsContent() {
           loading={students.isFetching}
           dataSource={students.data?.items}
           scroll={{ x: 1000 }}
+          rowSelection={can('students:export') ? { selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]), preserveSelectedRowKeys: true } : undefined}
           pagination={{
             current: q.page,
             pageSize: q.pageSize,
@@ -238,6 +258,7 @@ function StudentsContent() {
           ]}
         />
       </Card>
+      {cardScope && <IdCardModal open onClose={() => setCardScope(null)} scope={cardScope} />}
     </>
   );
 }

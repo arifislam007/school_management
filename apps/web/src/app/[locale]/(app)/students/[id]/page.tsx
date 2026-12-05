@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeftOutlined, UploadOutlined } from '@ant-design/icons';
+import { ArrowLeftOutlined, IdcardOutlined, UploadOutlined } from '@ant-design/icons';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, App, Button, Card, Col, Descriptions, Form, Input, InputNumber, Row, Skeleton, Space, Switch, Table, Tabs, Tag, Typography, Upload } from 'antd';
 import { useParams } from 'next/navigation';
@@ -11,6 +11,7 @@ import { Link } from '@/i18n/routing';
 import { PlacementFields, StudentPhoto, useAcademicOptions, type PlacementValue } from '@/lib/academic';
 import { api, ApiError } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { IdCardModal } from '../id-card-modal';
 import type { StudentDetail } from '../types';
 import { ProfileForm } from './profile-form';
 
@@ -132,6 +133,8 @@ function StudentContent() {
     return false;
   };
 
+  const [cardOpen, setCardOpen] = useState(false);
+
   if (isLoading) return <Skeleton active />;
   if (error || !student) return <Alert type="error" showIcon message={(error as Error)?.message ?? 'Not found'} />;
 
@@ -142,11 +145,17 @@ function StudentContent() {
       <PageHeader
         title={student.name}
         extra={
-          <Link href="/students">
-            <Button icon={<ArrowLeftOutlined />}>{ts('back')}</Button>
-          </Link>
+          <Space>
+            <Button icon={<IdcardOutlined />} onClick={() => setCardOpen(true)}>
+              {ts('idCard')}
+            </Button>
+            <Link href="/students">
+              <Button icon={<ArrowLeftOutlined />}>{ts('back')}</Button>
+            </Link>
+          </Space>
         }
       />
+      <IdCardModal open={cardOpen} onClose={() => setCardOpen(false)} scope={{ kind: 'student', studentId: student.id }} />
       <Card style={{ marginBottom: 16 }}>
         <Row gutter={24} align="middle">
           <Col flex="none">

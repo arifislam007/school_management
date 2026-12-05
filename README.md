@@ -27,7 +27,7 @@ Docker Compose.
 |---|---|
 | **Dashboard** | Students by class, male / female totals, today's attendance, latest notices, SMS balance. |
 | **Academic setup** | Academic years, classes, shifts, sections, groups (Science / Business / Humanities), student categories, subjects, teacher assignments. |
-| **Students** | Multi-row registration, Excel import with a preview of every row before saving, profiles with photo, class history, automatic or custom student IDs, search and Excel export. |
+| **Students** | Multi-row registration, Excel import with a preview of every row before saving, profiles with photo, class history, automatic or custom student IDs, search and Excel export. Student ID cards as PDF in 4 designs and 6 colours, English or Bangla, with an optional back side for double-sided printing. |
 | **Promotion** | Move a year's students to the next class. Rolls can be kept, numbered in order, set from Excel, or set by merit from an exam result. |
 | **Attendance** | Daily attendance by section, late and leave, holidays, time settings, attendance-device punches, daily and monthly reports, Excel export, and an automatic SMS to guardians of absent students. |
 | **Routine** | Periods and a class routine grid that detects teacher clashes, plus each teacher's own routine. |
@@ -351,7 +351,7 @@ running system is never touched.
 - `pnpm test:e2e exam` runs only the suites whose name contains "exam".
 - `KEEP=1 pnpm test:e2e` leaves the test stack running afterwards.
 
-Last full run: **329 end-to-end checks and 56 unit tests, all passing.**
+Last full run: **374 end-to-end checks and 56 unit tests, all passing.**
 
 | Suite | Checks |
 |---|---|
@@ -362,6 +362,7 @@ Last full run: **329 end-to-end checks and 56 unit tests, all passing.**
 | Routine, notices, SMS | 51 |
 | Exams and results | 55 |
 | Online admission and payments | 59 |
+| Student ID cards | 18 |
 
 ---
 
@@ -425,7 +426,7 @@ Makefile                   short commands
 5. ✅ Routines, notices, SMS
 6. ✅ Exams and results
 7. ✅ Online admission and payments
-8. ⏳ Printable PDFs (ID cards, admit cards, mark sheets, tabulation, routines, seat plans, blank attendance sheets) and the full dashboard
+8. ⏳ Printable PDFs: student ID cards, admit cards, result cards and tabulation sheets are done; routines, seat plans, blank attendance sheets and the full dashboard are still to do
 9. ⏳ Full security test suite, production hardening, documentation
 
 Known gaps:

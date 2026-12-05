@@ -130,6 +130,29 @@ Import from Sheba Shikkha exports, one list at a time, in the order the wizard s
 After registering, open a student from **Students › Student List** to add the photo, date of
 birth, addresses and guardian details.
 
+### Student ID cards
+
+**Students › Student List › ID cards**
+
+1. Filter the list to a class or section. To print only some students, tick them in the list
+   (the button then shows how many, e.g. **ID cards (3)**).
+2. Choose a **design**: Classic and Minimal are landscape (10 cards per A4 page), Modern and
+   Elegant are portrait (9 per page). Minimal uses the least ink.
+3. Choose a **colour**, the **language**, and whether to print the **back side**. **Valid until**
+   is the end of the academic year unless you pick a date.
+4. **Preview one card** opens the first student's card. **Make cards** builds the PDF in the
+   background; open it from **My downloads**. At most 400 cards at a time.
+
+For one student, open the student and press **ID card**.
+
+The cards use the school logo and name from **Institute Profile**, the student's photo, and the
+head teacher's signature (upload it in Institute Profile). The back side has the guardian's mobile,
+blood group, date of birth, address and the school's contact details: fill these in first.
+
+**Printing:** A4 at **100% / actual size** (not "fit to page"), then cut along the dotted lines.
+With the back side on, each front page is followed by its back page: print double-sided and
+**flip on the long edge**, so each back lands behind its own card.
+
 > **No sample students on the server:** the Docker install comes with years, classes, sections,
 > groups, subjects and exams ready to edit, but no students. Every student you see is real.
 
@@ -393,7 +416,7 @@ full and pass mark, enter marks, and see the results there.
 - [ ] Teacher and staff users with roles
 - [ ] Academic year (current), classes with Bangla names, shifts, sections, groups
 - [ ] Subjects for **every** class, with types and 4th-subject flags
-- [ ] Students registered (sample data removed)
+- [ ] Students registered, with photos (needed for ID cards)
 - [ ] Teacher assignments (class teachers + subject teachers)
 - [ ] Periods and class routines
 - [ ] School times and holidays

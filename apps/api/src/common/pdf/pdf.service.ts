@@ -22,6 +22,8 @@ export interface PdfOptions {
   format?: 'A4' | 'Legal';
   /** Small text printed at the bottom of every page, e.g. the school name. */
   footer?: string;
+  /** Same margin on every side, e.g. '6mm' (default: 10mm top/bottom, 8mm left/right). */
+  margin?: string;
 }
 
 const MAX_PARALLEL = 2;
@@ -93,7 +95,9 @@ export class PdfService implements OnModuleDestroy {
         format: opts.format ?? 'A4',
         landscape: opts.landscape ?? false,
         printBackground: true,
-        margin: { top: '10mm', bottom: opts.footer ? '14mm' : '10mm', left: '8mm', right: '8mm' },
+        margin: opts.margin
+          ? { top: opts.margin, bottom: opts.margin, left: opts.margin, right: opts.margin }
+          : { top: '10mm', bottom: opts.footer ? '14mm' : '10mm', left: '8mm', right: '8mm' },
         displayHeaderFooter: Boolean(opts.footer),
         headerTemplate: '<span></span>',
         footerTemplate: opts.footer

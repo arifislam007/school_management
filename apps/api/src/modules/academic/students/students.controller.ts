@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -19,6 +20,8 @@ import { ApiBearerAuth, ApiBody, ApiConsumes, ApiTags } from '@nestjs/swagger';
 import {
   GENDERS,
   ID_MODES,
+  idCardExportSchema,
+  idCardOptionsSchema,
   paginationSchema,
   placementSchema,
   promoteSchema,
@@ -35,6 +38,7 @@ import { StorageService } from '../../../common/storage/storage.service';
 import { ApiZodBody, ApiZodQuery, ZodPipe } from '../../../common/validation/zod';
 import { buildWorkbook } from '../../../common/excel/excel';
 import { JobsService } from '../../jobs/jobs.service';
+import { IdCardService, STUDENT_ID_CARD_JOB, type IdCardExport } from './id-card.service';
 import { PromotionService } from './promotion.service';
 import { STUDENT_EXPORT_JOB } from './student-export.job';
 import { IMPORT_MAX_BYTES, StudentImportService } from './student-import.service';
@@ -84,6 +88,7 @@ export class StudentsController {
     private readonly promotion: PromotionService,
     private readonly jobs: JobsService,
     private readonly storage: StorageService,
+    private readonly idCards: IdCardService,
   ) {}
 
   @Get()
@@ -106,6 +111,21 @@ export class StudentsController {
   export(@Query(new ZodPipe(listQuerySchema)) q: StudentListQuery) {
     const { page: _p, pageSize: _s, ...filters } = q;
     return this.jobs.enqueue(STUDENT_EXPORT_JOB, filters as Record<string, unknown>, { title: 'Student list (Excel)' });
+  }
+
+  // ---------------------------------------------------------------- ID cards
+
+  /** Queues a PDF of ID cards for chosen students or for the list filters. See GET /jobs. */
+  @Post('id-cards/export')
+  @RequirePermissions('students:export')
+  @ApiZodBody(idCardExportSchema)
+  async exportIdCards(@Body(new ZodPipe(idCardExportSchema)) body: IdCardExport) {
+    // Check the choice now, so a mistake shows at once instead of as a failed download.
+    await this.idCards.check(body);
+    const n = body.studentIds?.length;
+    return this.jobs.enqueue(STUDENT_ID_CARD_JOB, body as unknown as Record<string, unknown>, {
+      title: n === 1 ? 'Student ID card (PDF)' : 'Student ID cards (PDF)',
+    });
   }
 
   // ---------------------------------------------------------------- promotion
@@ -233,6 +253,17 @@ export class StudentsController {
   @RequirePermissions('students:delete')
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.students.remove(id);
+  }
+
+  /** One student's ID card as a PDF, shown in the browser. Options as query parameters. */
+  @Get(':id/id-card')
+  @RequirePermissions('students:view')
+  async idCard(@Param('id', ParseUUIDPipe) id: string, @Query() q: Record<string, string>, @Res({ passthrough: true }) res: Response) {
+    const opts = idCardOptionsSchema.safeParse(q);
+    if (!opts.success) throw new BadRequestException(opts.error.issues[0]?.message ?? 'Invalid request');
+    const out = await this.idCards.forStudent(id, opts.data);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(out.buffer, { type: 'application/pdf', disposition: `inline; filename="${encodeURIComponent(out.fileName)}"` });
   }
 
   @Post(':id/photo')

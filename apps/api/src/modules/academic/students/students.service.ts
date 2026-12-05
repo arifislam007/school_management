@@ -58,6 +58,14 @@ const enrollmentInclude = {
   category: { select: { id: true, name: true } },
 } satisfies Prisma.StudentEnrollmentInclude;
 
+/** Student list order: class, shift, section, roll. */
+export const LIST_ORDER: Prisma.StudentEnrollmentOrderByWithRelationInput[] = [
+  { class: { numericValue: 'asc' } },
+  { shift: { serial: 'asc' } },
+  { section: { name: 'asc' } },
+  { roll: 'asc' },
+];
+
 /** Students in the given enrollment list must also be non-deleted (nested filters are not auto-scoped). */
 const liveStudent = { deletedAt: null } as const;
 
@@ -238,6 +246,22 @@ export class StudentsService {
   // ------------------------------------------------------------------ queries
 
   async list(q: StudentListQuery): Promise<Paginated<ReturnType<StudentsService['row']>>> {
+    const where = await this.listWhere(q);
+    const [rows, total] = await Promise.all([
+      this.prisma.db.studentEnrollment.findMany({
+        where,
+        include: { student: true, ...enrollmentInclude },
+        orderBy: LIST_ORDER,
+        skip: (q.page - 1) * q.pageSize,
+        take: q.pageSize,
+      }),
+      this.prisma.db.studentEnrollment.count({ where }),
+    ]);
+    return paginated(rows.map((r) => this.row(r)), total, q);
+  }
+
+  /** The enrollments the student list shows for these filters (the current year if none is given). */
+  async listWhere(q: Omit<StudentListQuery, 'page' | 'pageSize'>): Promise<Prisma.StudentEnrollmentWhereInput> {
     const academicYearId = q.academicYearId ?? (await this.currentYear()).id;
     const search = q.search?.trim();
     const roll = search && /^\d+$/.test(search) ? Number(search) : undefined;
@@ -269,18 +293,7 @@ export class StudentsService {
           }
         : {}),
     };
-
-    const [rows, total] = await Promise.all([
-      this.prisma.db.studentEnrollment.findMany({
-        where,
-        include: { student: true, ...enrollmentInclude },
-        orderBy: [{ class: { numericValue: 'asc' } }, { shift: { serial: 'asc' } }, { section: { name: 'asc' } }, { roll: 'asc' }],
-        skip: (q.page - 1) * q.pageSize,
-        take: q.pageSize,
-      }),
-      this.prisma.db.studentEnrollment.count({ where }),
-    ]);
-    return paginated(rows.map((r) => this.row(r)), total, q);
+    return where;
   }
 
   private row(e: Prisma.StudentEnrollmentGetPayload<{ include: typeof enrollmentInclude & { student: true } }>) {

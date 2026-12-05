@@ -212,3 +212,45 @@ export const promoteSchema = z
     message: 'Every student needs a new roll',
   });
 export type PromoteInput = z.input<typeof promoteSchema>;
+
+// ---------------------------------------------------------------- student ID cards
+
+/** Card designs: classic and minimal are landscape, modern and elegant are portrait. */
+export const ID_CARD_TEMPLATES = ['classic', 'modern', 'minimal', 'elegant'] as const;
+export type IdCardTemplate = (typeof ID_CARD_TEMPLATES)[number];
+export const ID_CARD_COLORS = ['teal', 'blue', 'green', 'maroon', 'purple', 'orange'] as const;
+export type IdCardColor = (typeof ID_CARD_COLORS)[number];
+/** Most cards in one PDF: photos are embedded, so very large files get slow to make and print. */
+export const ID_CARD_MAX = 400;
+
+const flag = z.preprocess((v) => (v === 'true' ? true : v === 'false' ? false : v), z.boolean());
+
+/** How the cards look. Also accepted as query parameters (strings) for a single student's card. */
+export const idCardOptionsSchema = z.object({
+  template: z.enum(ID_CARD_TEMPLATES).default('classic'),
+  color: z.enum(ID_CARD_COLORS).default('teal'),
+  lang: z.enum(['en', 'bn']).default('en'),
+  backSide: flag.default(true),
+  /** Printed "valid until" date (YYYY-MM-DD). Default: the end of the academic year. */
+  validUntil: z.preprocess((v) => (v === '' ? undefined : v), z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Use YYYY-MM-DD').optional()),
+});
+export type IdCardOptions = z.output<typeof idCardOptionsSchema>;
+
+/** Cards for chosen students, or for every student matching the list filters. */
+export const idCardExportSchema = idCardOptionsSchema.extend({
+  studentIds: z.array(z.string().uuid()).max(ID_CARD_MAX).optional(),
+  filters: z
+    .object({
+      academicYearId: z.string().uuid().optional(),
+      classId: z.string().uuid().optional(),
+      shiftId: z.string().uuid().optional(),
+      sectionId: z.string().uuid().optional(),
+      groupId: z.string().uuid().optional(),
+      categoryId: z.string().uuid().optional(),
+      gender: z.enum(GENDERS).optional(),
+      search: z.string().max(100).optional(),
+      isActive: flag.optional(),
+    })
+    .optional(),
+});
+export type IdCardExportInput = z.input<typeof idCardExportSchema>;

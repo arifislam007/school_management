@@ -307,7 +307,10 @@
     "back": "Back",
     "noYear": "Create an academic year and classes in Academic Setup first.",
     "export": "Export Excel",
-    "fixRows": "Some rows need fixing. See the list below."
+    "fixRows": "Some rows need fixing. See the list below.",
+    "idCard": "ID card",
+    "idCards": "ID cards",
+    "idCardsSelected": "ID cards ({count})"
   },
   "jobs": {
     "title": "My downloads",
@@ -893,5 +896,46 @@
     "remove": "Remove",
     "removeConfirm": "Remove this signature?",
     "help": "PNG, JPG or WEBP up to 512 KB. Sign on white paper, photo or scan it, crop tightly; a PNG with a transparent background looks best. It is printed on result cards, tabulation sheets and admit cards."
+  },
+  "idCards": {
+    "title": "Student ID cards",
+    "cancel": "Cancel",
+    "preview": "Preview one card",
+    "open": "Open ID card",
+    "make": "{count, plural, one {Make # card} other {Make # cards}}",
+    "scopeStudent": "The card uses this student's class and roll for the current year.",
+    "scopeSelected": "{count, plural, one {For the # student you ticked.} other {For the # students you ticked.}}",
+    "scopeFilters": "{count, plural, one {For the # student the list shows now. Tick students in the list to make cards for only those.} other {For the # students the list shows now. Tick students in the list to make cards for only those.}}",
+    "tooMany": "At most {max} cards at a time. Choose a class or section in the list first.",
+    "template": "Design",
+    "portrait": "Portrait",
+    "landscape": "Landscape",
+    "templates": {
+      "classic": "Classic",
+      "modern": "Modern",
+      "minimal": "Minimal",
+      "elegant": "Elegant"
+    },
+    "templateHelp": {
+      "classic": "Colour header with the school name, photo on the left. 85.6 × 54 mm, 10 cards per A4 page.",
+      "modern": "Angled colour top and a round photo. 54 × 85.6 mm, 9 cards per A4 page.",
+      "minimal": "White card with a thin coloured frame. Uses little ink. 85.6 × 54 mm, 10 cards per A4 page.",
+      "elegant": "Coloured side stripe and a framed photo. 54 × 85.6 mm, 9 cards per A4 page."
+    },
+    "color": "Colour",
+    "colors": {
+      "teal": "Teal",
+      "blue": "Blue",
+      "green": "Green",
+      "maroon": "Maroon",
+      "purple": "Purple",
+      "orange": "Orange"
+    },
+    "language": "Language",
+    "validUntil": "Valid until",
+    "validUntilDefault": "End of the academic year",
+    "backSide": "Back side",
+    "printBack": "Each front page is followed by its back page. Print double-sided and flip on the long edge so each back lands behind its card. The back has the guardian's mobile, blood group, address and the school's contact details.",
+    "print": "Print on A4 at 100% (actual size, not \"fit to page\"), then cut along the dotted lines."
   }
 }
