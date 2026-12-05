@@ -66,7 +66,8 @@ export const groupSchema = z.object({
   serial,
 });
 
-export const categorySchema = groupSchema;
+/** Students in a fee-exempt category (e.g. Full Free, Sponsored) pay no fees. */
+export const categorySchema = groupSchema.extend({ feeExempt: z.boolean().default(false) });
 
 export const subjectSchema = z.object({
   classId: z.string().uuid(),
@@ -139,6 +140,8 @@ export const studentRowSchema = z.object({
   motherName: optionalText(150),
   religion: z.enum(RELIGIONS, { errorMap: () => ({ message: 'Choose a religion' }) }),
   gender: z.enum(GENDERS, { errorMap: () => ({ message: 'Choose a gender' }) }),
+  /** This student's own category (e.g. Full Free, Sponsored); empty = the batch category. */
+  categoryId: nullableId.optional(),
 });
 export type StudentRowInput = z.input<typeof studentRowSchema>;
 
@@ -157,6 +160,14 @@ export const registerStudentsSchema = placementSchema.extend({
   rows: z.array(studentRowSchema).min(1, 'Add at least one student').max(300),
 });
 export type RegisterStudentsInput = z.input<typeof registerStudentsSchema>;
+
+/** Puts students in a category for one year, e.g. Full Free or Sponsored (they then pay no fees). */
+export const setCategorySchema = z.object({
+  academicYearId: z.string().uuid(),
+  studentIds: z.array(z.string().uuid()).min(1, 'Choose at least one student').max(500),
+  categoryId: nullableId,
+});
+export type SetCategoryInput = z.input<typeof setCategorySchema>;
 
 export const updateStudentSchema = z.object({
   studentCode: z.string().trim().min(1).max(30).optional(),

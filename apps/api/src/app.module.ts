@@ -14,6 +14,7 @@ import { AllExceptionsFilter } from './common/filters/all-exceptions.filter';
 import { PrismaModule } from './common/prisma/prisma.module';
 import { validateEnv, type Env } from './config/env';
 import { AcademicModule } from './modules/academic/academic.module';
+import { AccountsModule } from './modules/accounts/accounts.module';
 import { AttendanceModule } from './modules/attendance/attendance.module';
 import { AdmissionModule } from './modules/admission/admission.module';
 import { ExamModule } from './modules/exam/exam.module';
@@ -79,6 +80,7 @@ import { UsersModule } from './modules/users/users.module';
     SmsModule,
     ExamModule,
     AdmissionModule,
+    AccountsModule,
   ],
   controllers: [HealthController, DashboardController, AuditLogsController],
   providers: [

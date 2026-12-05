@@ -35,6 +35,7 @@ Docker Compose.
 | **SMS** | Send to students, classes, staff, typed numbers or an Excel list, using templates with placeholders such as `{name}`. Counts SMS parts for Bangla and English text, shows the balance and delivery logs, and sends automatic SMS for absence, registration, results and admission payments. Credit purchases need SuperAdmin approval. |
 | **Exams and results** | Exams and a grand final with weights, a grade scale, marks split into parts (CQ / MCQ / Practical) with their own pass marks, 4th-subject choice, and mark entry limited to each teacher's subjects. Results follow Bangladesh GPA rules, with merit positions, mark sheets, tabulation and Excel reports. Special (class) exams are supported too. |
 | **Online admission** | A public application form with photo upload, the applicant's own status check, and online payment. The office records cash payments, rejects with a reason, and approves; approval makes the applicant a student. |
+| **Fees and accounts** | Fees set per class and year (admission, monthly tuition, exam and other fees), so the system knows what every student owes. Waivers by percent or amount; Full Free and Sponsored students pay nothing. Money is collected at the counter (cash, bank, bKash, Nagad, Rocket, card) with a printed two-copy money receipt in English or Bangla. Behind the screens it is double-entry: each receipt, expense, contra and journal voucher posts debits and credits, and online admission fees reach the books on their own. Reports: daily collection, dues, cash and bank book, ledger, trial balance, income and expenditure. See [docs/ACCOUNTING.md](docs/ACCOUNTING.md). |
 | **Data migration** | A wizard that imports data from the previous system (Sheba Shikkha) one entity at a time, in a fixed order. It checks each file before saving and can be run again safely. |
 | **Users and roles** | Users, roles edited in a menu × action permission grid, and the institute profile with logo. |
 | **Audit log** | Every create, update and delete is recorded with before and after values, plus every login, failed login and logout. |
@@ -91,7 +92,7 @@ flowchart LR
     SA --> ALL[All modules<br/>users, roles, setup, SMS, migration]
     CT --> CTW[Own sections:<br/>attendance, marks for all subjects]
     ST --> STW[Own subjects:<br/>mark entry]
-    AC --> ACW[Admission list and reports,<br/>student list, SMS logs]
+    AC --> ACW[Fee collection and receipts,<br/>vouchers, account reports,<br/>admission list, SMS logs]
 ```
 
 ### 3. Online admission and payment
@@ -339,7 +340,7 @@ Adding a feature usually means changing these parts:
 ## Testing
 
 ```bash
-pnpm test           # unit tests (grading, tenant isolation, security, dates, SMS, students)
+pnpm test           # unit tests (grading, tenant isolation, security, dates, SMS, students, accounts)
 pnpm typecheck
 pnpm lint
 pnpm test:e2e       # end-to-end suites against a throwaway Docker stack
@@ -351,7 +352,7 @@ running system is never touched.
 - `pnpm test:e2e exam` runs only the suites whose name contains "exam".
 - `KEEP=1 pnpm test:e2e` leaves the test stack running afterwards.
 
-Last full run: **374 end-to-end checks and 56 unit tests, all passing.**
+Last full run: **446 end-to-end checks and 69 unit tests, all passing.**
 
 | Suite | Checks |
 |---|---|
@@ -363,6 +364,7 @@ Last full run: **374 end-to-end checks and 56 unit tests, all passing.**
 | Exams and results | 55 |
 | Online admission and payments | 59 |
 | Student ID cards | 18 |
+| Fees and accounts | 72 |
 
 ---
 

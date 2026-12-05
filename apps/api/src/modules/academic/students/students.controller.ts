@@ -26,6 +26,7 @@ import {
   placementSchema,
   promoteSchema,
   registerStudentsSchema,
+  setCategorySchema,
   studentStatusSchema,
   updateEnrollmentSchema,
   updateStudentSchema,
@@ -38,6 +39,7 @@ import { StorageService } from '../../../common/storage/storage.service';
 import { ApiZodBody, ApiZodQuery, ZodPipe } from '../../../common/validation/zod';
 import { buildWorkbook } from '../../../common/excel/excel';
 import { JobsService } from '../../jobs/jobs.service';
+import { FeeExemptReportService } from './fee-exempt-report.service';
 import { IdCardService, STUDENT_ID_CARD_JOB, type IdCardExport } from './id-card.service';
 import { PromotionService } from './promotion.service';
 import { STUDENT_EXPORT_JOB } from './student-export.job';
@@ -75,6 +77,15 @@ const CLEARABLE = [
   'fatherName', 'motherName', 'guardianName', 'guardianRelation', 'guardianMobile',
 ] as const;
 
+const freeReportQuery = z.object({
+  academicYearId: z.string().uuid().optional(),
+  categoryId: z.string().uuid().optional(),
+  classId: z.string().uuid().optional(),
+  sectionId: z.string().uuid().optional(),
+  format: z.enum(['json', 'pdf', 'xlsx']).default('json'),
+  lang: z.enum(['en', 'bn']).default('en'),
+});
+
 const MIME_BY_EXT: Record<string, string> = { '.jpg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp' };
 const XLSX = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -89,6 +100,7 @@ export class StudentsController {
     private readonly jobs: JobsService,
     private readonly storage: StorageService,
     private readonly idCards: IdCardService,
+    private readonly freeReport: FeeExemptReportService,
   ) {}
 
   @Get()
@@ -99,6 +111,19 @@ export class StudentsController {
   }
 
   /** Quick search across all students by ID, name or mobile. */
+  /** Full Free and Sponsored students of a year: as JSON, a printable PDF or Excel. */
+  @Get('reports/free')
+  @RequirePermissions('students:view')
+  async freeStudents(@Query(new ZodPipe(freeReportQuery)) q: z.output<typeof freeReportQuery>, @Res({ passthrough: true }) res: Response) {
+    if (q.format === 'json') return this.freeReport.data(q);
+    const { buffer, fileName } = q.format === 'pdf' ? await this.freeReport.pdfFile(q, q.lang) : await this.freeReport.excelFile(q);
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    return new StreamableFile(buffer, {
+      type: q.format === 'pdf' ? 'application/pdf' : 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      disposition: `${q.format === 'pdf' ? 'inline' : 'attachment'}; filename="${fileName}"`,
+    });
+  }
+
   @Get('search')
   @RequirePermissions('students:view')
   search(@Query('q') q = '') {
@@ -171,6 +196,14 @@ export class StudentsController {
     @Query('commit') commit?: string,
   ) {
     return this.promotion.fromExcel(file, fields, commit === 'true');
+  }
+
+  @Post('category')
+  @HttpCode(200)
+  @RequirePermissions('students:update')
+  @ApiZodBody(setCategorySchema)
+  setCategory(@Body(new ZodPipe(setCategorySchema)) body: z.output<typeof setCategorySchema>) {
+    return this.students.setCategory(body);
   }
 
   @Post('register')

@@ -1,7 +1,7 @@
 'use client';
 
 import { useQuery } from '@tanstack/react-query';
-import { Avatar, Col, Form, Select } from 'antd';
+import { Alert, Avatar, Col, Form, Select, Tag } from 'antd';
 import { UserOutlined } from '@ant-design/icons';
 import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
@@ -31,7 +31,11 @@ export interface AcademicOptions {
   shifts: Option[];
   sections: SectionOption[];
   groups: Option[];
-  categories: Option[];
+  categories: CategoryOption[];
+}
+export interface CategoryOption extends Option {
+  /** Pays no fees (Full Free, Sponsored). */
+  feeExempt?: boolean;
 }
 
 /** All academic lookup lists (years, classes, sections, ...), cached for the session. */
@@ -138,15 +142,60 @@ export function PlacementFields({
       {item(
         'categoryId',
         t('category'),
-        <Select
-          allowClear
-          value={value.categoryId ?? undefined}
-          onChange={(categoryId) => onChange({ ...value, categoryId: categoryId ?? null })}
-          options={opts?.categories.map((c) => ({ value: c.id, label: name(c) }))}
-        />,
+        <>
+          <CategorySelect value={value.categoryId} onChange={(categoryId) => onChange({ ...value, categoryId })} />
+          {opts?.categories.find((c) => c.id === value.categoryId)?.feeExempt && (
+            <Alert type="success" showIcon style={{ marginTop: 6, padding: '2px 8px' }} message={t('feeFreeHint')} />
+          )}
+        </>,
         false,
       )}
     </>
+  );
+}
+
+/** Tag shown next to a fee-exempt category such as Full Free or Sponsored. */
+export function FeeFreeTag() {
+  const t = useTranslations('students');
+  return <Tag color="purple" style={{ marginInlineEnd: 0 }}>{t('feeFree')}</Tag>;
+}
+
+/** Student category picker; Full Free and Sponsored (fee-exempt) categories are marked. */
+export function CategorySelect({
+  value,
+  onChange,
+  placeholder,
+  size,
+  style,
+  allowClear = true,
+}: {
+  value?: string | null;
+  onChange: (id: string | null) => void;
+  placeholder?: string;
+  size?: 'small' | 'middle';
+  style?: React.CSSProperties;
+  allowClear?: boolean;
+}) {
+  const { data: opts } = useAcademicOptions();
+  const name = useLocalName();
+  return (
+    <Select
+      allowClear={allowClear}
+      size={size}
+      style={style ?? { width: '100%' }}
+      placeholder={placeholder}
+      value={value ?? undefined}
+      onChange={(v) => onChange(v ?? null)}
+      popupMatchSelectWidth={false}
+      options={opts?.categories.map((c) => ({
+        value: c.id,
+        label: (
+          <span>
+            {name(c)} {c.feeExempt && <FeeFreeTag />}
+          </span>
+        ),
+      }))}
+    />
   );
 }
 

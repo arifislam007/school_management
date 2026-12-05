@@ -109,8 +109,11 @@ export async function seedSampleAcademic(prisma: PrismaClient, instituteId: stri
     ['General', 'সাধারণ'],
     ['Freedom Fighter Quota', 'মুক্তিযোদ্ধা কোটা'],
     ['Staff Child', 'কর্মচারী সন্তান'],
+    ['Full Free', 'সম্পূর্ণ বিনা বেতন'],
+    ['Sponsored', 'স্পন্সরকৃত'],
   ].entries()) {
-    categories.push(await prisma.studentCategory.create({ data: { ...t, name, nameBn, serial: i + 1 } }));
+    const feeExempt = name === 'Full Free' || name === 'Sponsored';
+    categories.push(await prisma.studentCategory.create({ data: { ...t, name, nameBn, serial: i + 1, feeExempt } }));
   }
 
   const sections: { id: string; classId: string; classNo: number; hasGroups: boolean }[] = [];
@@ -187,7 +190,8 @@ async function seedSampleStudents(
             shiftId,
             sectionId: section.id,
             groupId,
-            categoryId: categories[i % 10 === 0 ? 1 : 0].id,
+            // A few Full Free (#3) and Sponsored (#4) students, who pay no fees.
+            categoryId: categories[i === 7 ? 3 : i === 13 ? 4 : i % 10 === 0 ? 1 : 0].id,
             roll,
           },
         },

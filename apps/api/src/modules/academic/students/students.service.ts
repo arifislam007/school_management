@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { EVENTS, type StudentRegisteredEvent } from '@school/shared';
+import { EVENTS, type setCategorySchema, type StudentPlacementChangedEvent, type StudentRegisteredEvent } from '@school/shared';
 import { Prisma } from '@prisma/client';
 import type {
   Paginated,
@@ -55,7 +55,7 @@ const enrollmentInclude = {
   shift: { select: { id: true, name: true } },
   section: { select: { id: true, name: true } },
   group: { select: { id: true, name: true } },
-  category: { select: { id: true, name: true } },
+  category: { select: { id: true, name: true, feeExempt: true } },
 } satisfies Prisma.StudentEnrollmentInclude;
 
 /** Student list order: class, shift, section, roll. */
@@ -175,6 +175,17 @@ export class StudentsService {
       });
     }
 
+    // A row may have its own category (e.g. Full Free); otherwise it takes the batch category.
+    const rowCategories = [...new Set(input.rows.map((r) => r.categoryId).filter((v): v is string => Boolean(v)))];
+    if (rowCategories.length) {
+      const found = await this.prisma.db.studentCategory.findMany({ where: { id: { in: rowCategories } }, select: { id: true } });
+      const known = new Set(found.map((c) => c.id));
+      const bad = input.rows.flatMap((r, i) => (r.categoryId && !known.has(r.categoryId) ? [i] : []));
+      if (bad.length) {
+        throw new BadRequestException({ statusCode: 400, message: 'Unknown student category', errors: Object.fromEntries(bad.map((i) => [`rows.${i}.categoryId`, ['Unknown category']])) });
+      }
+    }
+
     const instituteId = RequestContext.requireInstituteId();
     const created = await this.prisma.db.$transaction(
       async (tx) => {
@@ -202,7 +213,7 @@ export class StudentsService {
                   shiftId: placement.shiftId,
                   sectionId: placement.sectionId,
                   groupId: placement.groupId,
-                  categoryId: placement.categoryId,
+                  categoryId: row.categoryId ?? placement.categoryId,
                   roll: row.roll,
                   registrationNo: row.registrationNo,
                 },
@@ -456,7 +467,37 @@ export class StudentsService {
       before: existing,
       after: after.enrollments.find((e) => e.academicYearId === placement.academicYearId),
     });
+    this.placementChanged(placement.academicYearId, [id]);
     return after;
+  }
+
+  /** Puts students in a category for a year, e.g. Full Free or Sponsored. Returns how many changed. */
+  async setCategory(input: z.output<typeof setCategorySchema>) {
+    const db = this.prisma.db;
+    const category = input.categoryId ? await db.studentCategory.findFirst({ where: { id: input.categoryId } }) : null;
+    if (input.categoryId && !category) throw new BadRequestException({ statusCode: 400, message: 'Validation failed', errors: { categoryId: ['Unknown category'] } });
+    const enrollments = await db.studentEnrollment.findMany({
+      where: { academicYearId: input.academicYearId, studentId: { in: input.studentIds }, student: liveStudent },
+      select: { id: true, studentId: true, categoryId: true },
+    });
+    const changing = enrollments.filter((e) => e.categoryId !== (input.categoryId ?? null));
+    if (changing.length) {
+      await db.studentEnrollment.updateMany({ where: { id: { in: changing.map((e) => e.id) } }, data: { categoryId: input.categoryId ?? null } });
+      await this.audit.log({
+        module: 'students',
+        entity: 'StudentEnrollment',
+        action: 'UPDATE',
+        after: { academicYearId: input.academicYearId, category: category?.name ?? null, students: changing.map((e) => e.studentId) },
+      });
+      this.placementChanged(input.academicYearId, changing.map((e) => e.studentId));
+    }
+    return { updated: changing.length, notInYear: input.studentIds.length - enrollments.length };
+  }
+
+  /** Tells other modules (fees) that these students' class, group or category may have changed. */
+  private placementChanged(academicYearId: string, studentIds: string[]) {
+    const event: StudentPlacementChangedEvent = { instituteId: RequestContext.requireInstituteId(), academicYearId, studentIds };
+    this.events.emit(EVENTS.studentPlacementChanged, event);
   }
 
   async setStatus(id: string, isActive: boolean) {

@@ -8,10 +8,13 @@ import {
   UserOutlined,
   WomanOutlined,
   BookOutlined,
+  GiftOutlined,
+  PrinterOutlined,
+  FileExcelOutlined,
 } from '@ant-design/icons';
 import type { DashboardSummary } from '@school/shared';
 import { useQuery } from '@tanstack/react-query';
-import { Card, Col, Empty, List, Progress, Row, Skeleton, Statistic, Typography } from 'antd';
+import { Button, Card, Col, Empty, List, Progress, Row, Skeleton, Space, Statistic, Table, Tag, Typography } from 'antd';
 import dayjs from 'dayjs';
 import { useLocale, useTranslations } from 'next-intl';
 import type { ReactNode } from 'react';
@@ -19,11 +22,69 @@ import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxi
 import { PageHeader, RequirePermission } from '@/components/guard';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
+import { useFileActions } from '@/lib/fees';
 
 function Stat({ title, value, icon, loading }: { title: string; value: number; icon: ReactNode; loading: boolean }) {
   return (
     <Card size="small">
       <Statistic title={title} value={value} prefix={icon} loading={loading} />
+    </Card>
+  );
+}
+
+/** This year's Full Free and Sponsored students, with print and Excel buttons for the full list. */
+function FreeStudentsCard({ data, loading }: { data?: DashboardSummary['freeStudents']; loading: boolean }) {
+  const t = useTranslations('dashboard');
+  const locale = useLocale();
+  const { can } = useAuth();
+  const { openPdf, download } = useFileActions();
+  const name = (o: { name: string; nameBn?: string | null }) => (locale === 'bn' && o.nameBn) || o.name;
+  const cats = data?.categories ?? [];
+  return (
+    <Card
+      size="small"
+      title={<><GiftOutlined /> {t('freeStudents')}</>}
+      extra={
+        can('students:view') && (
+          <Space size={4}>
+            <Button size="small" icon={<PrinterOutlined />} onClick={() => openPdf(`/students/reports/free?format=pdf&lang=${locale === 'bn' ? 'bn' : 'en'}`)}>{t('print')}</Button>
+            <Button size="small" icon={<FileExcelOutlined />} onClick={() => download('/students/reports/free?format=xlsx', 'free-students.xlsx')} />
+          </Space>
+        )
+      }
+    >
+      {loading ? (
+        <Skeleton active />
+      ) : (
+        <Row gutter={16}>
+          <Col xs={24} md={8}>
+            <Statistic title={t('freeTotal')} value={data?.total ?? 0} valueStyle={{ color: '#722ed1' }} />
+            <Space wrap style={{ marginTop: 8 }}>
+              {cats.map((c) => (
+                <Tag key={c.id} color="purple">{name(c)}: {c.count}</Tag>
+              ))}
+            </Space>
+          </Col>
+          <Col xs={24} md={16}>
+            {data?.byClass.length ? (
+              <Table
+                size="small"
+                rowKey="className"
+                pagination={false}
+                scroll={{ y: 180 }}
+                dataSource={data.byClass}
+                columns={[
+                  { title: t('class'), render: (_, r) => name({ name: r.className, nameBn: r.classNameBn }) },
+                  ...cats.map((c) => ({ title: name(c), width: 110, align: 'center' as const, render: (_: unknown, r: (typeof data.byClass)[number]) => r.counts[c.id] ?? 0 })),
+                  { title: t('total'), dataIndex: 'total', width: 70, align: 'center' as const },
+                ]}
+              />
+            ) : (
+              <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description={t('noFreeStudents')} />
+            )}
+          </Col>
+        </Row>
+      )}
     </Card>
   );
 }
@@ -101,6 +162,10 @@ function DashboardContent() {
               </Card>
             </Col>
           </Row>
+        </Col>
+
+        <Col xs={24}>
+          <FreeStudentsCard data={d?.freeStudents} loading={isLoading} />
         </Col>
 
         <Col xs={24}>

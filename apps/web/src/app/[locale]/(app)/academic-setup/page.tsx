@@ -105,7 +105,12 @@ function AcademicSetupContent() {
         ],
       },
       { entity: 'groups', columns: [...nameCols, serialCol], fields: simpleFields, defaults: { serial: 0 } },
-      { entity: 'categories', columns: [...nameCols, serialCol], fields: simpleFields, defaults: { serial: 0 } },
+      {
+        entity: 'categories',
+        columns: [...nameCols, serialCol, { title: f('feeExempt'), dataIndex: 'feeExempt', render: (v) => yesNo(v, t('common.yes')) }],
+        fields: [...simpleFields, { name: 'feeExempt', type: 'switch', span: 24 }],
+        defaults: { serial: 0, feeExempt: false },
+      },
       {
         entity: 'subjects',
         columns: [

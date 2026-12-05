@@ -345,6 +345,8 @@ model StudentCategory {
   name        String
   nameBn      String?   @map("name_bn")
   serial      Int       @default(0)
+  /// Students in this category pay no fees (e.g. Full Free, Sponsored).
+  feeExempt   Boolean   @default(false) @map("fee_exempt")
   createdAt   DateTime  @default(now()) @map("created_at")
   updatedAt   DateTime  @updatedAt @map("updated_at")
   deletedAt   DateTime? @map("deleted_at")
@@ -1365,4 +1367,275 @@ model PaymentWebhookLog {
 
   @@index([tranId])
   @@map("payment_webhook_logs")
+}
+
+// ======================================================================
+// Accounts and fees (Phase 8)
+// Double-entry, cash basis: a voucher is posted when money moves. Fee dues are tracked
+// separately (StudentFee) and only reach the books when they are collected.
+// ======================================================================
+
+enum LedgerType {
+  ASSET
+  LIABILITY
+  EQUITY
+  INCOME
+  EXPENSE
+}
+
+/// A head in the chart of accounts. Cash and bank ledgers are where money is kept.
+model Ledger {
+  id             String     @id @default(uuid()) @db.Uuid
+  instituteId    String     @map("institute_id") @db.Uuid
+  code           String
+  name           String
+  nameBn         String?    @map("name_bn")
+  type           LedgerType
+  /// Cash in hand, bank account or mobile wallet: money can be received into or paid from it.
+  isCashBank     Boolean    @default(false) @map("is_cash_bank")
+  /// Created by the system (cash in hand, fee income...). It can be renamed but not deleted.
+  systemKey      String?    @map("system_key")
+  /// Balance on the day the books start, debit positive (assets, expenses), credit negative.
+  openingBalance Decimal    @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  isActive       Boolean    @default(true) @map("is_active")
+  note           String?
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+
+  lines VoucherLine[]
+
+  @@unique([instituteId, code])
+  @@unique([instituteId, systemKey])
+  @@index([instituteId, type])
+  @@map("ledgers")
+}
+
+enum VoucherType {
+  RECEIPT
+  PAYMENT
+  CONTRA
+  JOURNAL
+}
+
+enum VoucherStatus {
+  POSTED
+  CANCELLED
+}
+
+/// One accounting entry. Debits always equal credits. Cancelled vouchers stay for the audit trail.
+model Voucher {
+  id           String        @id @default(uuid()) @db.Uuid
+  instituteId  String        @map("institute_id") @db.Uuid
+  voucherNo    String        @map("voucher_no")
+  type         VoucherType
+  date         DateTime      @db.Date
+  narration    String?
+  /// Paid to / received from (free text, e.g. a supplier or donor).
+  party        String?
+  amount       Decimal       @db.Decimal(14, 2)
+  status       VoucherStatus @default(POSTED)
+  /// What created it: MANUAL, FEE_RECEIPT or ADMISSION, and that record's id.
+  source       String        @default("MANUAL")
+  sourceId     String?       @map("source_id") @db.Uuid
+  createdBy    String?       @map("created_by") @db.Uuid
+  cancelledAt  DateTime?     @map("cancelled_at")
+  cancelledBy  String?       @map("cancelled_by") @db.Uuid
+  cancelReason String?       @map("cancel_reason")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  lines VoucherLine[]
+
+  @@unique([instituteId, voucherNo])
+  @@unique([instituteId, source, sourceId])
+  @@index([instituteId, date])
+  @@map("vouchers")
+}
+
+model VoucherLine {
+  id          String  @id @default(uuid()) @db.Uuid
+  instituteId String  @map("institute_id") @db.Uuid
+  voucherId   String  @map("voucher_id") @db.Uuid
+  ledgerId    String  @map("ledger_id") @db.Uuid
+  debit       Decimal @default(0) @db.Decimal(14, 2)
+  credit      Decimal @default(0) @db.Decimal(14, 2)
+  note        String?
+  serial      Int     @default(0)
+
+  voucher Voucher @relation(fields: [voucherId], references: [id])
+  ledger  Ledger  @relation(fields: [ledgerId], references: [id])
+
+  @@index([instituteId, ledgerId])
+  @@index([voucherId])
+  @@map("voucher_lines")
+}
+
+enum FeeKind {
+  ADMISSION
+  MONTHLY
+  EXAM
+  OTHER
+}
+
+/// A kind of fee (Tuition, Exam fee...). Money collected for it is income in its ledger.
+model FeeHead {
+  id          String    @id @default(uuid()) @db.Uuid
+  instituteId String    @map("institute_id") @db.Uuid
+  name        String
+  nameBn      String?   @map("name_bn")
+  kind        FeeKind
+  ledgerId    String    @map("ledger_id") @db.Uuid
+  serial      Int       @default(0)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  @@unique([instituteId, name])
+  @@map("fee_heads")
+}
+
+/// How much a class pays for a fee head in a year. groupId null = every group of the class.
+model FeeRate {
+  id             String    @id @default(uuid()) @db.Uuid
+  instituteId    String    @map("institute_id") @db.Uuid
+  academicYearId String    @map("academic_year_id") @db.Uuid
+  classId        String    @map("class_id") @db.Uuid
+  groupId        String?   @map("group_id") @db.Uuid
+  feeHeadId      String    @map("fee_head_id") @db.Uuid
+  amount         Decimal   @db.Decimal(10, 2)
+  /// Monthly heads: the months charged, as "YYYY-MM".
+  months         Json      @default("[]")
+  /// Exam heads: the exams charged.
+  examIds        Json      @default("[]") @map("exam_ids")
+  /// Admission and other heads: when it falls due (null = start of the year).
+  dueDate        DateTime? @map("due_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+  deletedAt      DateTime? @map("deleted_at")
+
+  @@index([instituteId, academicYearId, classId])
+  @@map("fee_rates")
+}
+
+enum WaiverType {
+  PERCENT
+  AMOUNT
+}
+
+/// A discount for one student in one year: on one fee head, or on every head (feeHeadId null).
+model FeeWaiver {
+  id             String     @id @default(uuid()) @db.Uuid
+  instituteId    String     @map("institute_id") @db.Uuid
+  studentId      String     @map("student_id") @db.Uuid
+  academicYearId String     @map("academic_year_id") @db.Uuid
+  feeHeadId      String?    @map("fee_head_id") @db.Uuid
+  type           WaiverType
+  /// Percent (1-100) or taka off each charge.
+  value          Decimal    @db.Decimal(10, 2)
+  reason         String
+  createdBy      String?    @map("created_by") @db.Uuid
+  createdAt      DateTime   @default(now()) @map("created_at")
+  updatedAt      DateTime   @updatedAt @map("updated_at")
+  deletedAt      DateTime?  @map("deleted_at")
+
+  @@index([instituteId, studentId, academicYearId])
+  @@map("fee_waivers")
+}
+
+enum StudentFeeStatus {
+  UNPAID
+  PARTIAL
+  PAID
+  WAIVED
+}
+
+/// One charge a student owes: a month of tuition, an exam fee, the yearly admission fee...
+model StudentFee {
+  id             String           @id @default(uuid()) @db.Uuid
+  instituteId    String           @map("institute_id") @db.Uuid
+  studentId      String           @map("student_id") @db.Uuid
+  enrollmentId   String           @map("enrollment_id") @db.Uuid
+  academicYearId String           @map("academic_year_id") @db.Uuid
+  classId        String           @map("class_id") @db.Uuid
+  feeHeadId      String           @map("fee_head_id") @db.Uuid
+  /// "2026-03" for a month, "EXAM:<examId>" for an exam, "YEAR" for once a year.
+  period         String
+  label          String
+  dueDate        DateTime         @map("due_date") @db.Date
+  amount         Decimal          @db.Decimal(10, 2)
+  waiver         Decimal          @default(0) @db.Decimal(10, 2)
+  paid           Decimal          @default(0) @db.Decimal(10, 2)
+  status         StudentFeeStatus @default(UNPAID)
+  createdAt      DateTime         @default(now()) @map("created_at")
+  updatedAt      DateTime         @updatedAt @map("updated_at")
+
+  @@unique([instituteId, enrollmentId, feeHeadId, period])
+  @@index([instituteId, studentId, academicYearId])
+  @@index([instituteId, academicYearId, classId, status])
+  @@map("student_fees")
+}
+
+enum PaymentMethod {
+  CASH
+  BANK
+  BKASH
+  NAGAD
+  ROCKET
+  CARD
+}
+
+enum ReceiptStatus {
+  ACTIVE
+  CANCELLED
+}
+
+/// Money receipt given to a student for fees paid at the office.
+model MoneyReceipt {
+  id           String        @id @default(uuid()) @db.Uuid
+  instituteId  String        @map("institute_id") @db.Uuid
+  receiptNo    String        @map("receipt_no")
+  studentId    String        @map("student_id") @db.Uuid
+  enrollmentId String?       @map("enrollment_id") @db.Uuid
+  date         DateTime      @db.Date
+  method       PaymentMethod
+  /// The cash or bank ledger the money went into.
+  ledgerId     String        @map("ledger_id") @db.Uuid
+  /// Bank slip, cheque or mobile transaction number.
+  reference    String?
+  total        Decimal       @db.Decimal(12, 2)
+  note         String?
+  status       ReceiptStatus @default(ACTIVE)
+  voucherId    String?       @map("voucher_id") @db.Uuid
+  receivedBy   String?       @map("received_by") @db.Uuid
+  cancelledAt  DateTime?     @map("cancelled_at")
+  cancelledBy  String?       @map("cancelled_by") @db.Uuid
+  cancelReason String?       @map("cancel_reason")
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+
+  items MoneyReceiptItem[]
+
+  @@unique([instituteId, receiptNo])
+  @@index([instituteId, date])
+  @@index([instituteId, studentId])
+  @@map("money_receipts")
+}
+
+model MoneyReceiptItem {
+  id           String  @id @default(uuid()) @db.Uuid
+  instituteId  String  @map("institute_id") @db.Uuid
+  receiptId    String  @map("receipt_id") @db.Uuid
+  /// The due it pays; null for an extra charge that was not a due (e.g. a lost ID card).
+  studentFeeId String? @map("student_fee_id") @db.Uuid
+  feeHeadId    String  @map("fee_head_id") @db.Uuid
+  label        String
+  amount       Decimal @db.Decimal(10, 2)
+
+  receipt MoneyReceipt @relation(fields: [receiptId], references: [id])
+
+  @@index([receiptId])
+  @@index([instituteId, studentFeeId])
+  @@map("money_receipt_items")
 }

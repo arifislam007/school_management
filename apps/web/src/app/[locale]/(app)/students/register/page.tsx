@@ -10,7 +10,7 @@ import { useEffect, useState } from 'react';
 import { Controller, useFieldArray, useForm, type FieldErrors } from 'react-hook-form';
 import { PageHeader, RequirePermission } from '@/components/guard';
 import { Link } from '@/i18n/routing';
-import { currentYearId, PlacementFields, useAcademicOptions, type PlacementValue } from '@/lib/academic';
+import { CategorySelect, currentYearId, PlacementFields, useAcademicOptions, type PlacementValue } from '@/lib/academic';
 import { api } from '@/lib/api';
 import { applyServerErrors } from '@/lib/form';
 
@@ -226,6 +226,14 @@ function RegisterContent() {
               render: (_, r) =>
                 cell(r.index, 'gender', (f, s) => (
                   <Select {...f} value={f.value as string} status={s} style={{ width: '100%' }} options={GENDERS.map((v) => ({ value: v, label: ts(`genders.${v}`) }))} />
+                )),
+            },
+            {
+              title: ts('categoryRow'),
+              width: 190,
+              render: (_, r) =>
+                cell(r.index, 'categoryId', (f) => (
+                  <CategorySelect value={f.value as string | null} onChange={(v) => f.onChange(v ?? undefined)} placeholder={ts('sameAsAbove')} />
                 )),
             },
             {

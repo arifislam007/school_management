@@ -24,7 +24,7 @@ const ROLE_DESCRIPTIONS: Record<string, string> = {
   Admin: 'School administration',
   ClassTeacher: 'Manages own section: attendance and all subject marks',
   SubjectTeacher: 'Enters marks for assigned subjects',
-  Accountant: 'Admission payments and finance reports',
+  Accountant: 'Fee collection, vouchers and finance reports',
 };
 
 async function seedInstitute() {

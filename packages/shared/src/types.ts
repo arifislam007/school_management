@@ -41,4 +41,10 @@ export interface DashboardSummary {
   smsBalance: { general: number; masking: number };
   todayAttendance: { present: number; absent: number; late: number; total: number };
   latestNotices: { id: string; title: string; publishDate: string }[];
+  /** This year's Full Free and Sponsored (fee-exempt) students. */
+  freeStudents: {
+    total: number;
+    categories: { id: string; name: string; nameBn: string | null; count: number }[];
+    byClass: { className: string; classNameBn: string | null; total: number; counts: Record<string, number> }[];
+  };
 }

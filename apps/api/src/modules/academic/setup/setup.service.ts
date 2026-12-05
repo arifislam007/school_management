@@ -104,7 +104,7 @@ export class SetupService {
         select: { id: true, name: true, classId: true, shiftId: true, class: { select: { name: true } }, shift: { select: { name: true } } },
       }),
       db.studyGroup.findMany({ orderBy: [{ serial: 'asc' }, { name: 'asc' }], select: { id: true, name: true, nameBn: true } }),
-      db.studentCategory.findMany({ orderBy: [{ serial: 'asc' }, { name: 'asc' }], select: { id: true, name: true, nameBn: true } }),
+      db.studentCategory.findMany({ orderBy: [{ serial: 'asc' }, { name: 'asc' }], select: { id: true, name: true, nameBn: true, feeExempt: true } }),
     ]);
     return {
       years,

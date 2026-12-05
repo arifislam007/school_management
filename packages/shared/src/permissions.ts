@@ -55,6 +55,18 @@ export const MENUS = [
     labelBn: 'অনলাইন ভর্তি',
     actions: ['view', 'update', 'approve', 'export'],
   },
+  {
+    key: 'fees',
+    label: 'Fees',
+    labelBn: 'ফি',
+    actions: ['view', 'collect', 'cancel', 'setup', 'waiver', 'export'],
+  },
+  {
+    key: 'accounts',
+    label: 'Accounts',
+    labelBn: 'হিসাব',
+    actions: ['view', 'voucher', 'cancel', 'setup', 'export'],
+  },
   { key: 'migration', label: 'Data Migration', labelBn: 'ডাটা মাইগ্রেশন', actions: ['view', 'run'] },
   { key: 'users', label: 'Users', labelBn: 'ব্যবহারকারী', actions: ['view', 'create', 'update', 'delete'] },
   {
@@ -79,7 +91,20 @@ export const perm = (menu: MenuKey, action: string): string => `${menu}:${action
  * Permissions added after the first release. On upgrade, the seed grants these to system roles
  * whose defaults include them, without re-adding anything an admin removed on purpose.
  */
-export const PERMISSIONS_ADDED_LATER: string[] = ['attendance:settings'];
+export const PERMISSIONS_ADDED_LATER: string[] = [
+  'attendance:settings',
+  'fees:view',
+  'fees:collect',
+  'fees:cancel',
+  'fees:setup',
+  'fees:waiver',
+  'fees:export',
+  'accounts:view',
+  'accounts:voucher',
+  'accounts:cancel',
+  'accounts:setup',
+  'accounts:export',
+];
 
 /** Default permissions for system roles. SuperAdmin bypasses permission checks entirely. */
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
@@ -119,5 +144,15 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<string, string[]> = {
     'admission:view',
     'admission:export',
     'sms:view',
+    // Cancelling a receipt or voucher is left to Admin.
+    'fees:view',
+    'fees:collect',
+    'fees:setup',
+    'fees:waiver',
+    'fees:export',
+    'accounts:view',
+    'accounts:voucher',
+    'accounts:setup',
+    'accounts:export',
   ],
 };

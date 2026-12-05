@@ -77,6 +77,8 @@ export const devicePunchSchema = z.object({
 export const EVENTS = {
   attendanceAbsent: 'attendance.absent',
   studentRegistered: 'student.registered',
+  /** Class, group or category changed for some students in a year (fees are recalculated). */
+  studentPlacementChanged: 'student.placement.changed',
   resultPublished: 'result.published',
   admissionSubmitted: 'admission.submitted',
   admissionPaid: 'admission.paid',
@@ -87,6 +89,12 @@ export interface AttendanceAbsentEvent {
   date: string;
   sectionId: string;
   students: { studentId: string; status: 'ABSENT' | 'LATE' }[];
+}
+
+export interface StudentPlacementChangedEvent {
+  instituteId: string;
+  academicYearId: string;
+  studentIds: string[];
 }
 
 export interface StudentRegisteredEvent {

@@ -48,3 +48,20 @@ body {
 .import-row-error td {
   background: #fff2f0 !important;
 }
+
+/* Fees and accounts */
+.row-muted td {
+  color: #999;
+}
+
+.field-label {
+  font-size: 12px;
+  color: rgba(0, 0, 0, 0.55);
+  margin-bottom: 4px;
+}
+
+.money {
+  text-align: right;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}

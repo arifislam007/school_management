@@ -1,14 +1,14 @@
 'use client';
 
-import { DeleteOutlined, DownloadOutlined, EyeOutlined, FileExcelOutlined, IdcardOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined } from '@ant-design/icons';
+import { DeleteOutlined, DownloadOutlined, EyeOutlined, FileExcelOutlined, IdcardOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined, TagsOutlined } from '@ant-design/icons';
 import { GENDERS, type Paginated } from '@school/shared';
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, App, Button, Card, Input, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
+import { Alert, App, Button, Card, Input, Modal, Popconfirm, Select, Space, Table, Tag, Tooltip, Typography } from 'antd';
 import { useTranslations } from 'next-intl';
 import { useEffect, useState } from 'react';
 import { PageHeader, RequirePermission } from '@/components/guard';
 import { Link } from '@/i18n/routing';
-import { currentYearId, StudentPhoto, useAcademicOptions, useLocalName } from '@/lib/academic';
+import { CategorySelect, currentYearId, FeeFreeTag, StudentPhoto, useAcademicOptions, useLocalName } from '@/lib/academic';
 import { api } from '@/lib/api';
 import { useAuth } from '@/lib/auth';
 import { useJobStartedNotice } from '@/lib/jobs';
@@ -41,6 +41,19 @@ function StudentsContent() {
   const notifyJob = useJobStartedNotice();
   const [selected, setSelected] = useState<string[]>([]);
   const [cardScope, setCardScope] = useState<IdCardScope | null>(null);
+  const [categoryFor, setCategoryFor] = useState<string[] | null>(null);
+  const [newCategory, setNewCategory] = useState<string | null>(null);
+  const setCategory = useMutation({
+    mutationFn: (v: { studentIds: string[]; categoryId: string | null }) =>
+      api<{ updated: number }>('/students/category', { method: 'POST', body: { ...v, academicYearId: q.academicYearId ?? currentYearId(opts) } }),
+    onSuccess: (r) => {
+      message.success(ts('categoryUpdated', { count: r.updated }));
+      setCategoryFor(null);
+      void queryClient.invalidateQueries({ queryKey: ['students'] });
+      void queryClient.invalidateQueries({ queryKey: ['fee-account'] });
+    },
+    onError: (e) => message.error((e as Error).message),
+  });
   const exportList = useMutation({
     mutationFn: () => {
       const { page: _p, pageSize: _s, ...filters } = q;
@@ -107,6 +120,11 @@ function StudentsContent() {
         extra={
           (
             <Space wrap>
+              {can('students:update') && selected.length > 0 && (
+                <Button icon={<TagsOutlined />} onClick={() => { setNewCategory(null); setCategoryFor(selected); }}>
+                  {ts('setCategory', { count: selected.length })}
+                </Button>
+              )}
               {can('students:export') && (
                 <Button icon={<IdcardOutlined />} onClick={openIdCards} disabled={!students.data?.total}>
                   {selected.length ? ts('idCardsSelected', { count: selected.length }) : ts('idCards')}
@@ -187,7 +205,7 @@ function StudentsContent() {
           loading={students.isFetching}
           dataSource={students.data?.items}
           scroll={{ x: 1000 }}
-          rowSelection={can('students:export') ? { selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]), preserveSelectedRowKeys: true } : undefined}
+          rowSelection={can('students:export') || can('students:update') ? { selectedRowKeys: selected, onChange: (keys) => setSelected(keys as string[]), preserveSelectedRowKeys: true } : undefined}
           pagination={{
             current: q.page,
             pageSize: q.pageSize,
@@ -215,6 +233,22 @@ function StudentsContent() {
             },
             { title: ts('roll'), dataIndex: ['enrollment', 'roll'], width: 70 },
             { title: ts('group'), dataIndex: ['enrollment', 'group', 'name'] },
+            {
+              title: ts('category'),
+              width: 190,
+              render: (_, r) =>
+                can('students:update') ? (
+                  <CategorySelect
+                    size="small"
+                    value={r.enrollment.category?.id ?? null}
+                    onChange={(categoryId) => setCategory.mutate({ studentIds: [r.id], categoryId })}
+                  />
+                ) : (
+                  <>
+                    {r.enrollment.category?.name} {r.enrollment.category?.feeExempt && <FeeFreeTag />}
+                  </>
+                ),
+            },
             { title: ts('gender'), dataIndex: 'gender', width: 90, render: (v: string) => ts(`genders.${v}` as 'genders.MALE') },
             { title: ts('mobile'), render: (_, r) => r.guardianMobile ?? r.mobile },
             {
@@ -259,6 +293,18 @@ function StudentsContent() {
         />
       </Card>
       {cardScope && <IdCardModal open onClose={() => setCardScope(null)} scope={cardScope} />}
+      <Modal
+        open={Boolean(categoryFor)}
+        title={ts('setCategory', { count: categoryFor?.length ?? 0 })}
+        onCancel={() => setCategoryFor(null)}
+        onOk={() => categoryFor && setCategory.mutate({ studentIds: categoryFor, categoryId: newCategory })}
+        confirmLoading={setCategory.isPending}
+        okText={t('common.save')}
+        cancelText={t('common.cancel')}
+      >
+        <Typography.Paragraph type="secondary">{ts('setCategoryHelp')}</Typography.Paragraph>
+        <CategorySelect value={newCategory} onChange={setNewCategory} placeholder={ts('noCategory')} />
+      </Modal>
     </>
   );
 }

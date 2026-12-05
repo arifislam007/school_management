@@ -1,4 +1,5 @@
 import {
+  AccountBookOutlined,
   AuditOutlined,
   BarChartOutlined,
   ControlOutlined,
@@ -8,6 +9,9 @@ import {
   CheckSquareOutlined,
   CloudUploadOutlined,
   DashboardOutlined,
+  DollarOutlined,
+  FileTextOutlined,
+  GiftOutlined,
   FileDoneOutlined,
   FileExcelOutlined,
   RiseOutlined,
@@ -81,6 +85,26 @@ export const NAV: NavItem[] = [
     ],
   },
   { key: 'admission', path: '/admission-admin', icon: <FormOutlined />, permission: 'admission:view', ready: true },
+  {
+    key: 'fees',
+    icon: <DollarOutlined />,
+    children: [
+      { key: 'fee_collect', path: '/fees/collect', icon: <DollarOutlined />, permission: 'fees:collect', ready: true },
+      { key: 'fee_receipts', path: '/fees/receipts', icon: <FileTextOutlined />, permission: 'fees:view', ready: true },
+      { key: 'fee_reports', path: '/fees/reports', icon: <BarChartOutlined />, permission: 'fees:view', ready: true },
+      { key: 'fee_waivers', path: '/fees/waivers', icon: <GiftOutlined />, permission: 'fees:view', ready: true },
+      { key: 'fee_setup', path: '/fees/setup', icon: <SettingOutlined />, permission: 'fees:view', ready: true },
+    ],
+  },
+  {
+    key: 'accounts',
+    icon: <AccountBookOutlined />,
+    children: [
+      { key: 'acc_vouchers', path: '/accounts/vouchers', icon: <FileDoneOutlined />, permission: 'accounts:view', ready: true },
+      { key: 'acc_reports', path: '/accounts/reports', icon: <BarChartOutlined />, permission: 'accounts:view', ready: true },
+      { key: 'acc_ledgers', path: '/accounts/ledgers', icon: <UnorderedListOutlined />, permission: 'accounts:view', ready: true },
+    ],
+  },
   { key: 'migration', path: '/migration', icon: <CloudUploadOutlined />, permission: 'migration:view', ready: true },
   {
     key: 'users_roles',

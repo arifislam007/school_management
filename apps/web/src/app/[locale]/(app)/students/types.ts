@@ -15,7 +15,7 @@ export interface Enrollment {
   shift: Ref;
   section: Ref;
   group: Ref | null;
-  category: Ref | null;
+  category: (Ref & { feeExempt?: boolean }) | null;
 }
 
 export interface StudentListRow {
