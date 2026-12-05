@@ -1,12 +1,15 @@
-# Plan: one system for many schools (SaaS)
+# Plan: One School App, many schools on one system (SaaS)
 
 Status: draft for review · 2026-12-05
+
+Shared copy: https://claude.ai/artifact/Kg4SY3x9rho7Ddpr1xc1oZ
 
 ## 1. Decisions made
 
 | Question | Decision |
 |---|---|
-| Web address | Every school gets `schoolname.<brand>.com` straight away. A school can point its own domain at us later. |
+| Brand | **One School App**, powered by **Sombhabona Innovation Hub**. Domain `sombhabona.org`. |
+| Web address | Every school gets `schoolname.sombhabona.org` straight away. A school can point its own domain at us later. |
 | New schools | The platform team creates each school from an owner panel. There is no public signup. |
 | Pricing | Per active student per year, billed yearly or monthly. |
 | Admission fee money | Each school uses its own SSLCommerz merchant account, so money goes straight to the school. The platform never holds school money. |
@@ -50,14 +53,14 @@ Each phase can be released on its own. Puspokoli keeps running throughout and be
 - **Find the school from the address:** a request middleware looks up the school from the `Host` header, with a short cache. It sets the school for public endpoints.
   - An unknown host gets a plain "school not found" page.
   - A suspended school gets a "service paused" page.
-- **Web app:** every page reads the school's name and logo from the address. Login on `schoolA.<brand>.com` refuses a user who belongs to school B.
+- **Web app:** every page reads the school's name and logo from the address. Login on `schoolA.sombhabona.org` refuses a user who belongs to school B.
 - **Payment callbacks:** each one finds its school from the application the transaction belongs to. This half works already.
 - **Isolation tests:** a new e2e suite creates two schools and calls every endpoint as school A with school B's IDs. Every call must give 404 or 403. This test is the main safety net; it runs in CI from then on.
 - **Second wall (recommended):** PostgreSQL row-level security on the main tables. Then even a missed filter in code cannot leak data.
 
 ### Phase 2: Platform owner panel
 
-- **Platform staff accounts** at `admin.<brand>.com`. They are separate from all school users and have their own login and two-factor authentication.
+- **Platform staff accounts** at `admin.sombhabona.org`. They are separate from all school users and have their own login and two-factor authentication.
 - **Create a school:** name, subdomain and first admin. This runs provisioning, which adds the roles, exam defaults and the academic setup template the production seed builds now: classes, sections, subjects and exams. The admin must change the password at first login.
 - **Run schools:** list schools with student count, SMS use, storage, last login and paid-until date. Suspend or reactivate a school.
 - **SMS credit:** the platform sells SMS credit and approves school top-ups.
@@ -80,7 +83,7 @@ Each phase can be released on its own. Puspokoli keeps running throughout and be
 ### Phase 5: Infrastructure
 
 - **DNS and HTTPS:**
-  - A wildcard `*.<brand>.com` record with a wildcard certificate covers every subdomain.
+  - A wildcard `*.sombhabona.org` record with a wildcard certificate covers every subdomain.
   - For schools' own domains, use Caddy's on-demand certificates. Caddy asks the API whether a domain belongs to an active school before it gets a certificate.
 - **File storage:** move from the server's disk to S3-compatible storage, such as Cloudflare R2 or self-hosted MinIO, with one folder per school. This allows more than one API server and makes backups simple.
 - **Backups:**
@@ -107,6 +110,7 @@ These are working days for one developer, assuming the current pace.
 
 | Phase | Days |
 |---|---|
+| Brand | **One School App**, powered by **Sombhabona Innovation Hub**. Domain `sombhabona.org`. |
 | 1. School from address and isolation tests | 6–8 |
 | 2. Owner panel and provisioning | 6–8 |
 | 3. Billing | 6–8 |
@@ -117,7 +121,7 @@ A second school can go live after **phases 1 and 2 plus the DNS part of phase 5*
 
 ## 6. Still to decide
 
-1. **Brand name and domain:** needed for the addresses (`*.<brand>.com`).
+1. ~~Brand name and domain~~: decided. **Sombhabona**, with addresses like `school.sombhabona.org`.
 2. **Price per student per year,** and whether early schools get a discount.
 3. **SMS:** does every school buy SMS credit from the platform (recommended, since there is one gateway and you earn a margin), or may a school use its own gateway?
 4. **Android app:** one app on the Play Store for all schools, or a private APK per school as agreed earlier? One app is simpler; login already works across schools.
